@@ -1,0 +1,369 @@
+import { FORMATION_CONFIGS, FORMATION_ORDER, isFormationAllowed } from '../core/data/formations';
+import { UNIT_GENERAL, type UnitType } from '../core/data/units';
+import { useGameStore } from '../store/useGameStore';
+
+const UNIT_BADGE: Record<UnitType, string> = {
+  0: '盾',
+  1: '枪',
+  2: '骑',
+  3: '弓',
+  4: '将',
+};
+
+function formatClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m.toString().padStart(2, '0')}:${r.toString().padStart(2, '0')}`;
+}
+
+export function BattleHUD() {
+  const phase = useGameStore((s) => s.phase);
+  const paused = useGameStore((s) => s.paused);
+  const timeScale = useGameStore((s) => s.timeScale);
+  const fps = useGameStore((s) => s.fps);
+  const drawCalls = useGameStore((s) => s.drawCalls);
+  const blueAlive = useGameStore((s) => s.blueAlive);
+  const redAlive = useGameStore((s) => s.redAlive);
+  const blueTotal = useGameStore((s) => s.blueTotal);
+  const redTotal = useGameStore((s) => s.redTotal);
+  const battleTime = useGameStore((s) => s.battleTime);
+  const selectedSquadIds = useGameStore((s) => s.selectedSquadIds);
+  const playerSquads = useGameStore((s) => s.playerSquads);
+  const selectedGeneral = useGameStore((s) => s.selectedGeneral);
+  const duelBanner = useGameStore((s) => s.duelBanner);
+  const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
+  const battleOrigin = useGameStore((s) => s.battleOrigin);
+  const returnToCampaign = useGameStore((s) => s.campaignActions.returnToCampaign);
+  const actions = useGameStore((s) => s.actions);
+
+  const totalRemaining = Math.max(1, blueAlive + redAlive);
+  const bluePct = (blueAlive / totalRemaining) * 100;
+
+  const selectedSet = new Set(selectedSquadIds);
+  const selectedSquads = playerSquads.filter((sq) => selectedSet.has(sq.id));
+  const selectedNonGeneral = selectedSquads.filter((sq) => sq.unitType !== UNIT_GENERAL);
+
+  return (
+    <>
+      {/* Top-left compact performance badge & settings button */}
+      <div className="fixed left-3 top-3 flex flex-col gap-1.5">
+        <div className="pointer-events-none rounded border border-[#231f20]/25 bg-[#f2e8d5]/85 px-2.5 py-1.5 text-[11px] tabular-nums text-[#231f20]/85 shadow-sm backdrop-blur-[2px]">
+          <div className="font-semibold text-[#231f20]">纸艺三国：官渡</div>
+          <div className="mt-0.5 flex gap-3">
+            <span>FPS {fps}</span>
+            <span>DC {drawCalls}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className="cursor-pointer rounded border border-[#231f20]/30 bg-[#f2e8d5]/90 px-2.5 py-1 text-[11px] font-semibold text-[#231f20] shadow-sm transition hover:bg-[#e5d4b3]"
+        >
+          设置
+        </button>
+        {battleOrigin === 'sandbox' && (
+          <button
+            type="button"
+            onClick={returnToCampaign}
+            className="cursor-pointer rounded border border-[#2b4c7e]/45 bg-[#f2e8d5]/90 px-2.5 py-1 text-[11px] font-semibold text-[#2b4c7e] shadow-sm transition hover:bg-[#2b4c7e] hover:text-[#f8f2e4]"
+          >
+            回大地图
+          </button>
+        )}
+      </div>
+
+      {/* Top-center power balance & battle controls */}
+      <div className="fixed left-1/2 top-3 flex -translate-x-1/2 flex-col items-center gap-1.5">
+        <div className="flex min-w-[360px] flex-col gap-1.5 rounded border border-[#231f20]/30 bg-[#f2e8d5]/92 px-4 py-2 shadow-md backdrop-blur-[2px]">
+          <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
+            <span className="text-[#2b4c7e]">
+              曹军 {blueAlive} / {blueTotal}
+            </span>
+            <span className="px-3 text-[#231f20]/75">
+              {phase === 'deploy' ? '战前布阵' : formatClock(battleTime)}
+            </span>
+            <span className="text-[#a62c2b]">
+              袁军 {redAlive} / {redTotal}
+            </span>
+          </div>
+          <div className="flex h-2 w-full overflow-hidden rounded-sm border border-[#231f20]/25 bg-[#dfd1b5]">
+            <div
+              className="h-full bg-[#2b4c7e] transition-[width] duration-150"
+              style={{ width: `${bluePct}%` }}
+            />
+            <div
+              className="h-full bg-[#a62c2b] transition-[width] duration-150"
+              style={{ width: `${100 - bluePct}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 whitespace-nowrap rounded border border-[#231f20]/25 bg-[#f2e8d5]/92 px-2 py-1 text-xs shadow-sm backdrop-blur-[2px]">
+          {phase === 'deploy' ? (
+            <>
+              <button
+                type="button"
+                onClick={actions.startBattle}
+                className="cursor-pointer whitespace-nowrap rounded bg-[#2b4c7e] px-3 py-1 font-semibold tracking-wider text-[#f8f2e4] shadow-sm transition hover:bg-[#223d66]"
+              >
+                开始战斗
+              </button>
+              <button
+                type="button"
+                onClick={actions.orderAllAttack}
+                className="cursor-pointer whitespace-nowrap rounded border border-[#d4af37] bg-[#a62c2b] px-3 py-1 font-semibold tracking-wider text-[#f8f2e4] shadow-sm transition hover:bg-[#8d2423]"
+              >
+                ⚔ 全军出击 (F)
+              </button>
+              <button
+                type="button"
+                onClick={actions.selectAllSquads}
+                className="cursor-pointer whitespace-nowrap rounded border border-[#231f20]/30 bg-[#efe3ca] px-2.5 py-1 font-medium text-[#231f20] transition hover:bg-[#e5d4b3]"
+              >
+                全选
+              </button>
+            </>
+          ) : phase === 'fighting' ? (
+            <>
+              <button
+                type="button"
+                onClick={actions.togglePause}
+                className={`cursor-pointer whitespace-nowrap rounded border px-2.5 py-1 font-medium transition ${
+                  paused
+                    ? 'border-[#a62c2b] bg-[#a62c2b] text-[#f8f2e4]'
+                    : 'border-[#231f20]/30 bg-[#efe3ca] text-[#231f20] hover:bg-[#e5d4b3]'
+                }`}
+              >
+                {paused ? '继续' : '暂停'} (Space)
+              </button>
+              <button
+                type="button"
+                onClick={() => actions.setTimeScale(timeScale === 1 ? 2 : 1)}
+                className={`cursor-pointer whitespace-nowrap rounded border px-2 py-1 font-semibold tabular-nums transition ${
+                  timeScale === 2
+                    ? 'border-[#d4af37] bg-[#2b4c7e] text-[#f8f2e4]'
+                    : 'border-[#231f20]/30 bg-[#efe3ca] text-[#231f20] hover:bg-[#e5d4b3]'
+                }`}
+              >
+                {timeScale}x
+              </button>
+              <button
+                type="button"
+                onClick={actions.orderAllAttack}
+                className="cursor-pointer whitespace-nowrap rounded border border-[#d4af37] bg-[#a62c2b] px-2.5 py-1 font-semibold text-[#f8f2e4] shadow-sm transition hover:bg-[#8d2423]"
+              >
+                ⚔ 全军出击 (F)
+              </button>
+              <button
+                type="button"
+                onClick={actions.selectAllSquads}
+                className="cursor-pointer whitespace-nowrap rounded border border-[#231f20]/30 bg-[#efe3ca] px-2 py-1 font-medium text-[#231f20] transition hover:bg-[#e5d4b3]"
+              >
+                全选
+              </button>
+              <button
+                type="button"
+                onClick={actions.retreatBattle}
+                className="cursor-pointer whitespace-nowrap rounded border border-[#a62c2b]/60 bg-[#f2e8d5] px-2 py-1 font-medium text-[#a62c2b] transition hover:bg-[#a62c2b]/10"
+              >
+                鸣金收兵
+              </button>
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Active Romance Duel banner */}
+      {duelBanner && duelBanner.active && (
+        <div className="pointer-events-none fixed left-1/2 top-[140px] z-30 flex min-w-[320px] -translate-x-1/2 items-center gap-3 rounded border-2 border-[#d4af37] bg-[#231f20]/88 px-4 py-2 text-xs text-[#f8f2e4] shadow-xl">
+          <div className="flex flex-1 flex-col">
+            <span className="font-bold text-[#7fb2f0]">{duelBanner.blueName}</span>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-sm bg-[#444]">
+              <div
+                className="h-full bg-[#2b4c7e]"
+                style={{ width: `${Math.max(0, duelBanner.blueHpPct)}%` }}
+              />
+            </div>
+          </div>
+          <span className="text-sm font-black tracking-widest text-[#d4af37]">单挑</span>
+          <div className="flex flex-1 flex-col items-end">
+            <span className="font-bold text-[#f28582]">{duelBanner.redName}</span>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-sm bg-[#444]">
+              <div
+                className="ml-auto h-full bg-[#a62c2b]"
+                style={{ width: `${Math.max(0, duelBanner.redHpPct)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom general skill / formation bar + squad cards */}
+      {phase !== 'ended' && (
+        <div className="fixed bottom-3 left-1/2 flex max-w-[97vw] -translate-x-1/2 flex-col items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {/* Gilded general active skill & duel controls */}
+            {selectedGeneral && phase === 'fighting' && (
+              <div className="flex items-center gap-2 rounded border-2 border-[#d4af37] bg-[#231f20]/90 px-3 py-1.5 text-xs text-[#f8f2e4] shadow-md">
+                <span className="font-bold text-[#d4af37]">{selectedGeneral.name}</span>
+                <button
+                  type="button"
+                  disabled={selectedGeneral.cooldown > 0}
+                  onClick={actions.castGeneralSkill}
+                  title={selectedGeneral.skillDesc}
+                  className={`rounded border px-2.5 py-1 font-semibold transition ${
+                    selectedGeneral.cooldown > 0
+                      ? 'cursor-not-allowed border-[#666] bg-[#3a3636] text-[#aaa]'
+                      : 'cursor-pointer border-[#d4af37] bg-[#d4af37] text-[#231f20] hover:bg-[#e5c55a]'
+                  }`}
+                >
+                  {selectedGeneral.cooldown > 0
+                    ? `${selectedGeneral.skillName} (${Math.ceil(selectedGeneral.cooldown)}s)`
+                    : selectedGeneral.skillName}
+                </button>
+                <button
+                  type="button"
+                  disabled={!selectedGeneral.canDuel}
+                  onClick={actions.requestDuel}
+                  className={`rounded border px-2.5 py-1 font-semibold transition ${
+                    !selectedGeneral.canDuel
+                      ? 'cursor-not-allowed border-[#666] bg-[#3a3636] text-[#999]'
+                      : 'cursor-pointer border-[#a62c2b] bg-[#a62c2b] text-[#f8f2e4] hover:bg-[#8d2423]'
+                  }`}
+                >
+                  演义单挑
+                </button>
+              </div>
+            )}
+
+            {/* Formation controls */}
+            {selectedNonGeneral.length > 0 && (
+              <div className="flex items-center gap-1.5 rounded border border-[#231f20]/25 bg-[#f2e8d5]/92 px-2.5 py-1.5 shadow-sm backdrop-blur-[2px]">
+                <span className="mr-1 text-[11px] font-semibold text-[#231f20]/70">
+                  阵型（已选 {selectedNonGeneral.length}）
+                </span>
+                {FORMATION_ORDER.map((formId) => {
+                  const cfg = FORMATION_CONFIGS[formId];
+                  const compatible = selectedNonGeneral.some((sq) =>
+                    isFormationAllowed(formId, sq.unitType)
+                  );
+                  const active =
+                    compatible &&
+                    selectedNonGeneral
+                      .filter((sq) => isFormationAllowed(formId, sq.unitType))
+                      .every((sq) => sq.formation === formId);
+
+                  return (
+                    <button
+                      key={formId}
+                      type="button"
+                      disabled={!compatible}
+                      onClick={() => actions.setFormation(formId)}
+                      title={cfg.shortDesc}
+                      className={`rounded border px-2.5 py-1 text-xs font-medium transition ${
+                        !compatible
+                          ? 'cursor-not-allowed border-[#231f20]/15 bg-[#e5d9c3]/50 text-[#231f20]/30'
+                          : active
+                            ? 'cursor-pointer border-[#d4af37] bg-[#2b4c7e] text-[#f8f2e4] shadow-inner'
+                            : 'cursor-pointer border-[#231f20]/30 bg-[#efe3ca] text-[#231f20] hover:border-[#2b4c7e] hover:bg-[#e5d4b3]'
+                      }`}
+                    >
+                      <span>{cfg.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Player squad cards (12 regular + 4 gilded generals) */}
+          <div className="flex max-w-[97vw] gap-1 overflow-x-auto rounded border border-[#231f20]/30 bg-[#f2e8d5]/90 p-1.5 shadow-md backdrop-blur-[2px]">
+            <button
+              type="button"
+              onClick={actions.selectAllSquads}
+              title="全选我方存活未溃逃部队 (Ctrl+A)"
+              className="flex w-[36px] shrink-0 cursor-pointer flex-col items-center justify-center rounded border border-[#2b4c7e]/50 bg-[#2b4c7e]/10 px-1 text-[11px] font-bold leading-tight text-[#2b4c7e] transition hover:bg-[#2b4c7e] hover:text-[#f8f2e4]"
+            >
+              <span>全</span>
+              <span>选</span>
+            </button>
+            {playerSquads.map((sq) => {
+              const isSel = selectedSet.has(sq.id);
+              const hpPct = (sq.aliveCount / Math.max(1, sq.maxCount)) * 100;
+              const isDead = sq.aliveCount === 0;
+              const isGen = sq.unitType === UNIT_GENERAL;
+              const formName = isGen ? sq.name : FORMATION_CONFIGS[sq.formation].name;
+
+              return (
+                <button
+                  key={sq.id}
+                  type="button"
+                  disabled={isDead}
+                  onClick={(e) => actions.selectSquad(sq.id, e.shiftKey)}
+                  onDoubleClick={() => actions.focusSquad(sq.id)}
+                  className={`relative flex w-[68px] shrink-0 flex-col rounded border px-1.5 py-1 text-left transition ${
+                    isDead
+                      ? 'cursor-default border-[#231f20]/15 bg-[#d9ccb2]/60 opacity-45'
+                      : isSel
+                        ? 'cursor-pointer border-2 border-[#d4af37] bg-[#2b4c7e]/14 shadow-sm'
+                        : isGen
+                          ? 'cursor-pointer border border-[#d4af37] bg-[#fff8e6] hover:bg-[#fdf0c9]'
+                          : 'cursor-pointer border-[#231f20]/25 bg-[#faf4e8] hover:border-[#2b4c7e]/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`inline-flex h-5 w-5 items-center justify-center rounded-sm text-[11px] font-bold ${
+                        isGen
+                          ? 'bg-[#d4af37] text-[#231f20]'
+                          : 'bg-[#2b4c7e] text-[#f8f2e4]'
+                      }`}
+                    >
+                      {isGen && sq.generalShort ? sq.generalShort : UNIT_BADGE[sq.unitType]}
+                    </span>
+                    <span className="text-[10px] font-semibold tabular-nums text-[#231f20]">
+                      {isGen ? (isDead ? '败' : '将') : sq.aliveCount}
+                    </span>
+                  </div>
+
+                  <div className="mt-1 flex items-center justify-between text-[10px] text-[#231f20]/75">
+                    <span className="truncate">{formName}</span>
+                    {sq.isRouting ? (
+                      <span className="rounded bg-[#ffffff] px-0.5 text-[9px] font-bold text-[#a62c2b] ring-1 ring-[#a62c2b]/40">
+                        溃
+                      </span>
+                    ) : sq.flankState === 2 ? (
+                      <span className="text-[9px] font-bold text-[#a62c2b]">背</span>
+                    ) : sq.flankState === 1 ? (
+                      <span className="text-[9px] font-bold text-[#b45309]">侧</span>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-[1px] bg-[#dfd1b5]">
+                    <div
+                      className={isGen ? 'h-full bg-[#d4af37]' : 'h-full bg-[#3f7a4d]'}
+                      style={{ width: `${hpPct}%` }}
+                    />
+                  </div>
+                  <div className="mt-0.5 h-1 w-full overflow-hidden rounded-[1px] bg-[#dfd1b5]">
+                    <div
+                      className={`h-full ${
+                        sq.isRouting
+                          ? 'bg-[#ffffff]'
+                          : sq.morale < 35
+                            ? 'bg-[#a62c2b]'
+                            : 'bg-[#d4af37]'
+                      }`}
+                      style={{ width: `${Math.max(0, Math.min(100, sq.morale))}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

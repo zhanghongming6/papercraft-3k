@@ -1,0 +1,466 @@
+import { GENERAL_CONFIGS, type GeneralId } from '../core/data/generals';
+import { UNIT_ECONOMY } from '../core/data/guanduMap';
+import { getUnitConfig } from '../core/data/units';
+import { useGameStore } from '../store/useGameStore';
+
+function formatSigned(v: number): string {
+  return v >= 0 ? `+${v}` : `${v}`;
+}
+
+export function CampaignHUD() {
+  const campaign = useGameStore((s) => s.campaign);
+  const campaignActions = useGameStore((s) => s.campaignActions);
+  const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
+
+  const node = campaign.selectedNode;
+  const leg = campaign.selectedLegion;
+  const enemy = campaign.nodeEnemyLegion;
+
+  const legTotalTroops = leg ? leg.units.reduce((acc, u) => acc + u.count, 0) : 0;
+  const isActionBlocked = Boolean(campaign.activeEvent) || Boolean(campaign.ending);
+  const showNodeAttackers =
+    Boolean(node) &&
+    node!.id !== leg?.nodeId &&
+    campaign.attackersForSelectedNode.length > 0 &&
+    !isActionBlocked;
+
+  return (
+    <>
+      {/* Top Resource & Turn Bar */}
+      <div className="fixed left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded border-2 border-[#231f20]/35 bg-[#f2e8d5]/94 px-4 py-2 text-xs shadow-md backdrop-blur-[2px]">
+        <div className="flex items-center gap-2 border-r border-[#231f20]/20 pr-3">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#a62c2b]" />
+          <span className="text-sm font-bold tracking-wider text-[#231f20]">
+            官渡之战 · 第 {campaign.turn} 回合
+          </span>
+        </div>
+
+        <div className="flex items-center gap-4 tabular-nums">
+          <span>
+            钱币：<strong className="text-[#8a6815]">{campaign.gold}</strong>{' '}
+            <span className={campaign.netGold >= 0 ? 'text-[#3f7a4d]' : 'text-[#a62c2b]'}>
+              ({formatSigned(campaign.netGold)})
+            </span>
+          </span>
+          <span>
+            粮草：<strong className="text-[#3f7a4d]">{campaign.grain}</strong>{' '}
+            <span className={campaign.netGrain >= 0 ? 'text-[#3f7a4d]' : 'text-[#a62c2b]'}>
+              ({formatSigned(campaign.netGrain)})
+            </span>
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 border-l border-[#231f20]/20 pl-3">
+          {campaign.wuchaoBurned && (
+            <span className="rounded bg-[#d94826] px-1.5 py-0.5 text-[10px] font-bold text-[#fff8ee]">
+              乌巢已焚
+            </span>
+          )}
+          {campaign.guanduFortified && (
+            <span className="rounded bg-[#2b4c7e] px-1.5 py-0.5 text-[10px] font-bold text-[#f8f2e4]">
+              官渡固守
+            </span>
+          )}
+          {campaign.yuanYanliangDebuffTurns > 0 && (
+            <span className="rounded bg-[#8a6815] px-1.5 py-0.5 text-[10px] font-bold text-[#fff8ee]">
+              袁军丧将 {campaign.yuanYanliangDebuffTurns}回
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={campaignActions.enterSandbox}
+            className="cursor-pointer whitespace-nowrap rounded border border-[#2b4c7e]/50 bg-[#faf4e8] px-2.5 py-1 text-[11px] font-semibold text-[#2b4c7e] transition hover:bg-[#2b4c7e] hover:text-[#f8f2e4]"
+          >
+            千人沙盒
+          </button>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="cursor-pointer whitespace-nowrap rounded border border-[#231f20]/30 bg-[#faf4e8] px-2.5 py-1 text-[11px] font-semibold text-[#231f20] transition hover:bg-[#e5d4b3]"
+          >
+            设置
+          </button>
+        </div>
+      </div>
+
+      {/* Left Army Switcher, Node Inspector & Command Panel */}
+      <div className="fixed left-4 top-20 z-20 flex max-h-[calc(100vh-148px)] w-[288px] flex-col gap-2.5 overflow-y-auto rounded border-2 border-[#231f20]/35 bg-[#f2e8d5]/94 p-3.5 text-xs shadow-lg backdrop-blur-[2px]">
+        {/* Friendly Legion Quick Switcher */}
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between text-[11px] font-bold text-[#2b4c7e]">
+            <span>我方军团（{campaign.playerLegions.length}）</span>
+            <span className="text-[10px] font-normal text-[#5c5347]">点击切换</span>
+          </div>
+          {campaign.playerLegions.length === 0 ? (
+            <div className="rounded border border-[#231f20]/15 bg-[#faf4e8]/60 px-2 py-1.5 text-[11px] text-[#7b7265]">
+              当前无可用军团
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              {campaign.playerLegions.map((pl) => {
+                const isSelected = leg?.id === pl.id;
+                return (
+                  <button
+                    key={pl.id}
+                    type="button"
+                    onClick={() => campaignActions.selectLegion(pl.id)}
+                    className={`flex cursor-pointer items-center justify-between rounded border px-2 py-1.5 text-left transition ${
+                      isSelected
+                        ? 'border-[#2b4c7e] bg-[#2b4c7e]/15 text-[#1d3457]'
+                        : 'border-[#231f20]/20 bg-[#faf4e8] text-[#231f20] hover:border-[#2b4c7e]/50 hover:bg-[#efe0c4]'
+                    }`}
+                  >
+                    <div>
+                      <div className="text-[11px] font-bold">{pl.name}</div>
+                      <div className="text-[10px] tabular-nums text-[#5c5347]">
+                        {pl.nodeName} · {pl.troops}人
+                      </div>
+                    </div>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                        pl.movesLeft > 0
+                          ? 'bg-[#2fb364]/20 text-[#1e6d3d]'
+                          : 'bg-[#7b7265]/20 text-[#5c5347]'
+                      }`}
+                    >
+                      {pl.movesLeft > 0 ? '可出击' : '已行动'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {node && (
+          <div className="flex flex-col gap-2 border-t border-[#231f20]/20 pt-2.5">
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="text-base font-bold text-[#231f20]">{node.name}</div>
+                <div className="text-[11px] text-[#5c5347]">{node.tag}</div>
+              </div>
+              <span
+                className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                  node.owner === 0
+                    ? 'bg-[#2b4c7e] text-[#f8f2e4]'
+                    : node.owner === 1
+                      ? 'bg-[#a62c2b] text-[#f8f2e4]'
+                      : 'bg-[#7b7265] text-[#f8f2e4]'
+                }`}
+              >
+                {node.owner === 0 ? '曹操' : node.owner === 1 ? '袁绍' : '中立'}
+              </span>
+            </div>
+
+            {node.revealed ? (
+              <div className="flex justify-between tabular-nums text-[11px] text-[#231f20]/85">
+                <span>钱产出 +{node.goldIncome}</span>
+                <span>粮产出 +{node.grainIncome}</span>
+              </div>
+            ) : (
+              <div className="text-[11px] text-[#7b7265]">迷雾笼罩，未知详细产出与守军。</div>
+            )}
+
+            {/* Enemy garrison info (visible only if revealed) */}
+            {enemy && node.revealed && (
+              <div className="rounded border border-[#a62c2b]/35 bg-[#a62c2b]/10 p-2 text-[11px]">
+                <div className="flex items-center justify-between font-bold text-[#a62c2b]">
+                  <span>敌军：{enemy.name}</span>
+                  <span className="tabular-nums">
+                    {enemy.units.reduce((a, u) => a + u.count, 0)} 人
+                  </span>
+                </div>
+                <div className="mt-1 text-[10px] text-[#231f20]/80">
+                  编制：{enemy.units.length} 队
+                  {enemy.generals.length > 0 &&
+                    ` · 武将：${enemy.generals.map((g) => GENERAL_CONFIGS[g as GeneralId]?.name ?? g).join('、')}`}
+                </div>
+              </div>
+            )}
+
+            {/* Direct attack / march buttons when inspecting another node */}
+            {showNodeAttackers && (
+              <div className="flex flex-col gap-1.5 rounded border border-[#a62c2b]/40 bg-[#a62c2b]/8 p-2">
+                <div className="text-[10px] font-bold text-[#a62c2b]">主动出击</div>
+                {campaign.attackersForSelectedNode.map((opt) => {
+                  const isAttack = Boolean(enemy) || node.owner === 1;
+                  return (
+                    <button
+                      key={opt.legionId}
+                      type="button"
+                      disabled={!opt.canAfford}
+                      onClick={() =>
+                        campaignActions.orderMoveOrAttack(
+                          opt.legionId,
+                          node.id,
+                          opt.needsForcedMarch
+                        )
+                      }
+                      className={`w-full rounded border px-2 py-1.5 text-left text-[11px] font-bold transition ${
+                        !opt.canAfford
+                          ? 'cursor-not-allowed border-[#231f20]/15 bg-[#e5d9c3]/50 text-[#231f20]/35'
+                          : isAttack
+                            ? 'cursor-pointer border-[#a62c2b] bg-[#a62c2b] text-[#f8f2e4] hover:bg-[#8d2423]'
+                            : 'cursor-pointer border-[#2e7d4f] bg-[#2e7d4f] text-[#f8f2e4] hover:bg-[#256741]'
+                      }`}
+                    >
+                      {isAttack ? '⚔' : '🚩'} 派「{opt.legionName}」{isAttack ? '进攻' : '进军'}
+                      {node.name}
+                      {opt.needsForcedMarch && (
+                        <span className="ml-1 font-normal opacity-90">（强行军 -30粮）</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Friendly selected legion */}
+        {leg && leg.faction === 0 && (
+          <div className="flex flex-col gap-2 rounded border border-[#2b4c7e]/35 bg-[#2b4c7e]/8 p-2.5">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-[#2b4c7e]">{leg.name}</span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                  leg.inSupply ? 'bg-[#3f7a4d]/20 text-[#2e633a]' : 'bg-[#d94826]/20 text-[#a62c2b]'
+                }`}
+              >
+                {leg.inSupply ? '粮道畅通' : '断粮 -15%/回'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-1 text-[10px]">
+              {leg.generals.map((gId) => (
+                <span
+                  key={gId}
+                  className="rounded border border-[#d4af37] bg-[#fff6dc] px-1.5 py-0.5 font-semibold text-[#5a4307]"
+                >
+                  {GENERAL_CONFIGS[gId as GeneralId]?.name ?? gId}
+                </span>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px] tabular-nums text-[#231f20]/85">
+              <span>总兵力：{legTotalTroops}</span>
+              <span>编队：{leg.units.length} / 12</span>
+              <span>行动力：{leg.movesLeft > 0 ? '可行动' : '已耗尽'}</span>
+            </div>
+
+            {/* Forced March Toggle */}
+            <button
+              type="button"
+              disabled={leg.movesLeft <= 0 || leg.forcedMarchUsed || campaign.grain < 30 || isActionBlocked}
+              onClick={campaignActions.toggleForcedMarch}
+              className={`rounded border px-2 py-1 text-[11px] font-semibold transition ${
+                leg.movesLeft <= 0 || leg.forcedMarchUsed || campaign.grain < 30 || isActionBlocked
+                  ? 'cursor-not-allowed border-[#231f20]/15 bg-[#e5d9c3]/50 text-[#231f20]/35'
+                  : campaign.forcedMarchArmed
+                    ? 'cursor-pointer border-[#d4af37] bg-[#d4af37] text-[#231f20]'
+                    : 'cursor-pointer border-[#2b4c7e]/45 bg-[#faf4e8] text-[#2b4c7e] hover:bg-[#e5d4b3]'
+              }`}
+            >
+              {campaign.forcedMarchArmed ? '已开启强行军（2 格目标已展开）' : '强行军（-30 粮，可走 2 格）'}
+            </button>
+
+            {/* March / Attack Commands */}
+            <div className="border-t border-[#231f20]/15 pt-2">
+              <div className="mb-1 text-[10px] font-bold text-[#231f20]/75">出击 / 行军指令</div>
+              {leg.movesLeft <= 0 ? (
+                <div className="rounded border border-[#231f20]/15 bg-[#faf4e8]/60 px-2 py-1.5 text-[10px] text-[#5c5347]">
+                  本回合行动力已耗尽，可切换其他军团或结束回合。
+                </div>
+              ) : campaign.reachableTargets.length === 0 ? (
+                <div className="rounded border border-[#231f20]/15 bg-[#faf4e8]/60 px-2 py-1.5 text-[10px] text-[#5c5347]">
+                  周围暂无可出击据点。
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1">
+                  {campaign.reachableTargets.map((t) => {
+                    const isEnemyTarget = t.hasEnemy || t.owner === 1;
+                    const isNeutral = !isEnemyTarget && t.owner === null;
+                    const rightLabel = isEnemyTarget
+                      ? t.hasEnemy && t.revealed
+                        ? `${t.enemyTroops}敌军`
+                        : !t.revealed
+                          ? '未知敌情'
+                          : '空城可夺'
+                      : isNeutral
+                        ? '中立'
+                        : '己方';
+                    const cls = isEnemyTarget
+                      ? 'border-[#a62c2b]/60 bg-[#a62c2b]/12 text-[#7d1f1e] hover:bg-[#a62c2b] hover:text-[#f8f2e4]'
+                      : isNeutral
+                        ? 'border-[#2e7d4f]/50 bg-[#2e7d4f]/10 text-[#1e5c38] hover:bg-[#2e7d4f] hover:text-[#f8f2e4]'
+                        : 'border-[#231f20]/25 bg-[#faf4e8] text-[#231f20] hover:border-[#2b4c7e] hover:bg-[#e5d4b3]';
+                    const icon = isEnemyTarget ? '⚔' : isNeutral ? '🚩' : '🛡';
+                    const verb = isEnemyTarget ? '进攻' : isNeutral ? '占领' : '移防';
+
+                    return (
+                      <button
+                        key={t.nodeId}
+                        type="button"
+                        disabled={isActionBlocked}
+                        onClick={() =>
+                          campaignActions.orderMoveOrAttack(
+                            leg.id,
+                            t.nodeId,
+                            t.isForcedMarchStep
+                          )
+                        }
+                        className={`flex cursor-pointer items-center justify-between rounded border px-2 py-1.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${cls}`}
+                      >
+                        <span className="flex items-center gap-1">
+                          <span>
+                            {icon} {verb} {t.name}
+                          </span>
+                          {t.isForcedMarchStep && (
+                            <span className="rounded bg-[#d4af37]/30 px-1 py-0 text-[9px] font-bold">
+                              强行军
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[10px] font-normal tabular-nums opacity-85">
+                          {rightLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Recruit panel when node owned & supplied */}
+            {node && node.id === leg.nodeId && node.owner === 0 && leg.inSupply && (
+              <div className="border-t border-[#231f20]/15 pt-2">
+                <div className="mb-1 text-[10px] font-semibold text-[#231f20]/70">征募新军</div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {([0, 1, 2, 3] as const).map((ut) => {
+                    const uCfg = getUnitConfig(ut);
+                    const econ = UNIT_ECONOMY[ut];
+                    const canAfford =
+                      campaign.gold >= econ.recruitGold &&
+                      campaign.grain >= econ.recruitGrain &&
+                      leg.units.length < 12;
+                    return (
+                      <button
+                        key={ut}
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => campaignActions.recruitUnit(ut)}
+                        className={`rounded border px-1.5 py-1 text-[10px] transition ${
+                          canAfford
+                            ? 'cursor-pointer border-[#231f20]/25 bg-[#faf4e8] hover:border-[#2b4c7e] hover:bg-[#e5d4b3]'
+                            : 'cursor-not-allowed border-[#231f20]/10 bg-[#dfd1b5]/40 text-[#231f20]/35'
+                        }`}
+                      >
+                        <div className="font-semibold">{uCfg.name}</div>
+                        <div className="tabular-nums opacity-75">
+                          {econ.recruitGold}钱/{econ.recruitGrain}粮
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Bottom-left Campaign Log */}
+      <div className="pointer-events-none fixed bottom-4 left-4 z-20 max-w-[460px] rounded border border-[#231f20]/25 bg-[#f2e8d5]/88 px-3.5 py-2 text-xs text-[#231f20]/90 shadow-sm backdrop-blur-[2px]">
+        <div className="font-medium">{campaign.lastLog}</div>
+        <div className="mt-0.5 text-[10px] text-[#231f20]/60">
+          可在左侧点选「出击/行军」指令，或左/右键点击地图高亮据点 · 滚轮缩放
+        </div>
+      </div>
+
+      {/* Bottom-right Vermilion Seal End-Turn Button */}
+      <button
+        type="button"
+        onClick={campaignActions.endTurn}
+        disabled={Boolean(campaign.activeEvent) || Boolean(campaign.ending)}
+        className="fixed bottom-5 right-5 z-20 cursor-pointer rounded-md border-2 border-[#d4af37] bg-[#a62c2b] px-6 py-3 text-sm font-bold tracking-[0.2em] text-[#f8f2e4] shadow-xl transition hover:bg-[#8d2423] disabled:cursor-not-allowed disabled:opacity-45"
+      >
+        结束回合
+      </button>
+
+      {/* Wuchao Full-screen Paper Fire Flash */}
+      {campaign.fireOverlayActive && (
+        <div className="pointer-events-none fixed inset-0 z-40 animate-pulse bg-gradient-to-t from-[#d94826]/45 via-[#f4a236]/20 to-transparent" />
+      )}
+
+      {/* Historical Event Folded Letter Modal */}
+      {campaign.activeEvent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#231f20]/55 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-[480px] rounded border-2 border-[#d4af37] bg-[#f2e8d5] p-6 text-[#231f20] shadow-2xl">
+            <div className="mb-1 text-[11px] font-semibold tracking-[0.2em] text-[#a62c2b]">
+              {campaign.activeEvent.subtitle}
+            </div>
+            <h2 className="mb-3 border-b border-[#231f20]/20 pb-2 text-2xl font-extrabold tracking-widest">
+              {campaign.activeEvent.title}
+            </h2>
+            <p className="mb-5 text-sm leading-relaxed text-[#231f20]/90">
+              {campaign.activeEvent.body}
+            </p>
+            <div className="flex flex-col gap-2.5">
+              {campaign.activeEvent.choices.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() =>
+                    campaignActions.resolveEventChoice(campaign.activeEvent!.id, ch.id)
+                  }
+                  className="cursor-pointer rounded border border-[#231f20]/30 bg-[#faf4e8] px-4 py-2.5 text-left transition hover:border-[#a62c2b] hover:bg-[#efe0c4]"
+                >
+                  <div className="text-sm font-bold text-[#a62c2b]">{ch.label}</div>
+                  <div className="mt-0.5 text-xs text-[#231f20]/75">{ch.desc}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Campaign Ending Scroll */}
+      {campaign.ending && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#231f20]/60 p-4 backdrop-blur-[2px]">
+          <div className="flex w-full max-w-[420px] flex-col items-center rounded border-2 border-[#d4af37] bg-[#f2e8d5] p-6 text-center shadow-2xl">
+            <div
+              className={`mb-3 rounded border-2 px-5 py-1.5 text-2xl font-extrabold tracking-[0.25em] ${
+                campaign.ending === 'victory'
+                  ? 'border-[#a62c2b] text-[#a62c2b]'
+                  : 'border-[#231f20] text-[#231f20]'
+              }`}
+            >
+              {campaign.ending === 'victory' ? '官渡大捷' : '败退许昌'}
+            </div>
+            <p className="mb-5 text-sm text-[#231f20]/85">
+              {campaign.ending === 'victory'
+                ? `历经 ${campaign.turn} 回合运筹帷幄，曹军终破袁绍，平定河北指日可待！`
+                : `第 ${campaign.turn} 回合大势已去，整顿兵马后再图官渡。`}
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={campaignActions.restartCampaign}
+                className="cursor-pointer rounded bg-[#2b4c7e] px-5 py-2 text-sm font-semibold text-[#f8f2e4] hover:bg-[#233f69]"
+              >
+                重新开局
+              </button>
+              <button
+                type="button"
+                onClick={campaignActions.enterSandbox}
+                className="cursor-pointer rounded border border-[#231f20]/30 bg-[#faf4e8] px-5 py-2 text-sm font-semibold text-[#231f20] hover:bg-[#e5d4b3]"
+              >
+                进入沙盒
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
