@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getRecruitCost } from '../core/campaign/CampaignState';
+import { createScenarioPrologue } from '../core/campaign/EventSystem';
 import { GENERAL_CONFIGS, type GeneralId } from '../core/data/generals';
 import {
   BUILDING_CONFIGS,
@@ -13,10 +14,11 @@ import { useGameStore } from '../store/useGameStore';
 import {
   BuildingIcon,
   CoinIcon,
-  EventIllustration,
   GrainIcon,
+  ScrollIcon,
   StratagemIcon,
 } from './PapercraftIcons';
+import { CampaignEndingDialog, StoryEventDialog } from './StoryDialogModal';
 
 const BUILDING_SHORT_LABEL = {
   granary: '粮仓',
@@ -34,6 +36,13 @@ export function CampaignHUD() {
   const campaignActions = useGameStore((s) => s.campaignActions);
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [prologueOpen, setPrologueOpen] = useState(false);
+
+  useEffect(() => {
+    if (campaign.activeEvent || campaign.ending) {
+      setPrologueOpen(false);
+    }
+  }, [campaign.activeEvent, campaign.ending]);
 
   const sc = getScenarioConfig(campaign.scenarioId);
   const node = campaign.selectedNode;
@@ -111,6 +120,14 @@ export function CampaignHUD() {
               {sc.vanguardRaid.debuffBadge} {campaign.yuanYanliangDebuffTurns}回
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setPrologueOpen(true)}
+            className="flex cursor-pointer items-center gap-1 whitespace-nowrap rounded border border-[#8a6815]/45 bg-[#fff8e6] px-2.5 py-1 text-[11px] font-semibold text-[#7c5812] transition hover:bg-[#efe0c4]"
+          >
+            <ScrollIcon size={13} />
+            <span>史卷</span>
+          </button>
           <button
             type="button"
             onClick={campaignActions.enterSandbox}
@@ -578,75 +595,45 @@ export function CampaignHUD() {
         <div className="pointer-events-none fixed inset-0 z-40 animate-pulse bg-gradient-to-t from-[#d94826]/45 via-[#f4a236]/20 to-transparent" />
       )}
 
-      {/* Historical Event Folded Letter Modal */}
+      {/* Historical Event Scroll Dialog */}
       {campaign.activeEvent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#231f20]/55 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-[480px] rounded border-2 border-[#d4af37] bg-[#f2e8d5] p-6 text-[#231f20] shadow-2xl">
-            <div className="mb-1 text-[11px] font-semibold tracking-[0.2em] text-[#a62c2b]">
-              {campaign.activeEvent.subtitle}
-            </div>
-            <h2 className="mb-2 border-b border-[#231f20]/20 pb-1.5 text-2xl font-extrabold tracking-widest">
-              {campaign.activeEvent.title}
-            </h2>
-            <EventIllustration id={campaign.activeEvent.id} />
-            <p className="mb-4 text-xs leading-relaxed text-[#231f20]/85">
-              {campaign.activeEvent.body}
-            </p>
-            <div className="flex flex-col gap-2.5">
-              {campaign.activeEvent.choices.map((ch) => (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() =>
-                    campaignActions.resolveEventChoice(campaign.activeEvent!.id, ch.id)
-                  }
-                  className="cursor-pointer rounded border border-[#231f20]/30 bg-[#faf4e8] px-4 py-2.5 text-left transition hover:border-[#a62c2b] hover:bg-[#efe0c4]"
-                >
-                  <div className="text-sm font-bold text-[#a62c2b]">{ch.label}</div>
-                  <div className="mt-0.5 text-xs text-[#231f20]/75">{ch.desc}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        <StoryEventDialog
+          event={campaign.activeEvent}
+          onChoose={(choiceId) =>
+            campaignActions.resolveEventChoice(campaign.activeEvent!.id, choiceId)
+          }
+        />
       )}
+
+      {/* On-demand Scenario Prologue Scroll */}
+      {prologueOpen && !campaign.activeEvent && !campaign.ending && (() => {
+        const prologue = createScenarioPrologue(campaign.scenarioId);
+        return (
+          <StoryEventDialog
+            event={prologue}
+            dioramaId={prologue.dioramaId}
+            dismissible
+            onChoose={() => setPrologueOpen(false)}
+            onDismiss={() => setPrologueOpen(false)}
+          />
+        );
+      })()}
 
       {/* Campaign Ending Scroll */}
       {campaign.ending && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#231f20]/60 p-4 backdrop-blur-[2px]">
-          <div className="flex w-full max-w-[420px] flex-col items-center rounded border-2 border-[#d4af37] bg-[#f2e8d5] p-6 text-center shadow-2xl">
-            <div
-              className={`mb-3 rounded border-2 px-5 py-1.5 text-2xl font-extrabold tracking-[0.25em] ${
-                campaign.ending === 'victory'
-                  ? 'border-[#a62c2b] text-[#a62c2b]'
-                  : 'border-[#231f20] text-[#231f20]'
-              }`}
-            >
-              {campaign.ending === 'victory' ? sc.victoryTitle : sc.defeatTitle}
-            </div>
-            <p className="mb-5 text-sm text-[#231f20]/85">
-              {campaign.ending === 'victory'
-                ? sc.victoryDesc(campaign.turn)
-                : sc.defeatDesc(campaign.turn)}
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={campaignActions.restartCampaign}
-                className="cursor-pointer rounded bg-[#2b4c7e] px-5 py-2 text-sm font-semibold text-[#f8f2e4] hover:bg-[#233f69]"
-              >
-                重新开局
-              </button>
-              <button
-                type="button"
-                onClick={campaignActions.enterSandbox}
-                className="cursor-pointer rounded border border-[#231f20]/30 bg-[#faf4e8] px-5 py-2 text-sm font-semibold text-[#231f20] hover:bg-[#e5d4b3]"
-              >
-                进入沙盒
-              </button>
-            </div>
-          </div>
-        </div>
+        <CampaignEndingDialog
+          ending={campaign.ending}
+          title={campaign.ending === 'victory' ? sc.victoryTitle : sc.defeatTitle}
+          desc={
+            campaign.ending === 'victory'
+              ? sc.victoryDesc(campaign.turn)
+              : sc.defeatDesc(campaign.turn)
+          }
+          turn={campaign.turn}
+          scenarioName={sc.name}
+          onRestart={campaignActions.restartCampaign}
+          onEnterSandbox={campaignActions.enterSandbox}
+        />
       )}
     </>
   );

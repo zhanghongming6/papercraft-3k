@@ -1,6 +1,6 @@
 import type { BattleThemeId } from '../core/battle/BattleTerrain';
 import type { DeployPresetId } from '../core/battle/BattleWorld';
-import type { CampaignEventId } from '../core/campaign/EventSystem';
+import type { StoryDioramaId, StorySpeakerId } from '../core/campaign/EventSystem';
 import type { NodeBuildingId, StratagemId } from '../core/data/guanduMap';
 import type { FormationType } from '../core/data/units';
 
@@ -199,93 +199,289 @@ export function FormationDiagram({ id }: { id: FormationType }) {
   );
 }
 
-export function EventIllustration({ id }: { id: CampaignEventId }) {
+export function ScrollIcon({ size = 14, className = '' }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={`shrink-0 ${className}`} aria-hidden="true">
+      <rect x="4" y="4" width="16" height="16" rx="2" fill="#f2e4c7" stroke="#5a3b22" strokeWidth="1.8" />
+      <rect x="2.5" y="3" width="19" height="3.2" rx="1.6" fill="#7c5636" stroke="#3a2414" strokeWidth="1.2" />
+      <rect x="2.5" y="17.8" width="19" height="3.2" rx="1.6" fill="#7c5636" stroke="#3a2414" strokeWidth="1.2" />
+      <line x1="7.5" y1="10" x2="16.5" y2="10" stroke="#8a6815" strokeWidth="1.6" strokeLinecap="round" />
+      <line x1="7.5" y1="14" x2="14" y2="14" stroke="#a62c2b" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function SpeakerPortrait({ id, size = 56 }: { id: StorySpeakerId; size?: number }) {
+  const palette: Record<StorySpeakerId, { bg: string; robe: string; accent: string; hat: string }> = {
+    caocao: { bg: '#263a5c', robe: '#1d3252', accent: '#d4af37', hat: '#1e1b18' },
+    guojia: { bg: '#304966', robe: '#2b4c7e', accent: '#e5d0a1', hat: '#3a2c22' },
+    xuyou: { bg: '#474352', robe: '#595061', accent: '#d4af37', hat: '#2c2530' },
+    zhouyu: { bg: '#6e2524', robe: '#a62c2b', accent: '#f2c968', hat: '#2b1815' },
+    zhugeliang: { bg: '#2e4a47', robe: '#efe6d5', accent: '#2b4c7e', hat: '#232b2d' },
+  };
+  const p = palette[id];
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
+      className="shrink-0 rounded-full border-2 border-[#d4af37] shadow-[0_3px_8px_rgba(35,24,14,0.3)]"
+      aria-hidden="true"
+    >
+      <circle cx="32" cy="32" r="32" fill={p.bg} />
+      <circle cx="32" cy="24" r="24" fill="rgba(255,242,208,0.08)" />
+      {/* Shoulders / robe */}
+      <path d="M10 62 Q18 42 32 42 Q46 42 54 62 Z" fill={p.robe} stroke="#231f20" strokeWidth="1.8" />
+      <path d="M25 43 L32 54 L39 43" fill="none" stroke={p.accent} strokeWidth="2.4" strokeLinecap="round" />
+      {/* Face */}
+      <ellipse cx="32" cy="31" rx="10" ry="11.5" fill="#f0d5b5" stroke="#3a2819" strokeWidth="1.4" />
+      {/* Hair / beard silhouette */}
+      {id === 'caocao' && (
+        <path d="M24 34 Q32 46 40 34 Q38 44 32 46 Q26 44 24 34 Z" fill="#231f20" />
+      )}
+      {id === 'xuyou' && (
+        <path d="M29 39 Q32 47 35 39" fill="#2c2530" />
+      )}
+      {id === 'zhugeliang' && (
+        <>
+          <path d="M29 39 Q32 47 35 39" fill="#231f20" />
+          {/* Feather fan peeking out */}
+          <path d="M40 58 Q54 44 50 32 Q42 38 38 54 Z" fill="#faf4e8" stroke="#5a4307" strokeWidth="1.2" />
+          <line x1="40" y1="58" x2="47" y2="38" stroke="#8a6815" strokeWidth="1.2" />
+        </>
+      )}
+      {/* Eyes */}
+      <circle cx="28.5" cy="30" r="1.2" fill="#231f20" />
+      <circle cx="35.5" cy="30" r="1.2" fill="#231f20" />
+      {/* Distinct headwear */}
+      {id === 'caocao' && (
+        <path d="M20 22 L23 10 L41 10 L44 22 Z" fill={p.hat} stroke={p.accent} strokeWidth="1.6" />
+      )}
+      {id === 'zhouyu' && (
+        <>
+          <path d="M21 22 Q32 10 43 22 Z" fill={p.hat} stroke={p.accent} strokeWidth="1.6" />
+          <circle cx="32" cy="14" r="3" fill={p.accent} />
+          <path d="M35 12 Q44 6 48 16" fill="none" stroke="#d94826" strokeWidth="2.5" strokeLinecap="round" />
+        </>
+      )}
+      {id === 'zhugeliang' && (
+        <path d="M21 23 L24 9 Q32 6 40 9 L43 23 Q32 19 21 23 Z" fill={p.hat} stroke="#e5d0a1" strokeWidth="1.2" />
+      )}
+      {(id === 'guojia' || id === 'xuyou') && (
+        <>
+          <path d="M21 23 Q32 11 43 23 Z" fill={p.hat} stroke={p.accent} strokeWidth="1.2" />
+          <line x1="20" y1="16" x2="44" y2="16" stroke={p.accent} strokeWidth="1.6" strokeLinecap="round" />
+        </>
+      )}
+      <circle cx="32" cy="32" r="30.5" fill="none" stroke="rgba(255,248,224,0.35)" strokeWidth="1" />
+    </svg>
+  );
+}
+
+export function EventIllustration({ id }: { id: StoryDioramaId }) {
+  const frameCls =
+    'relative mb-3.5 h-[152px] w-full overflow-hidden rounded border-2 border-[#7c5c34]/45 shadow-[inset_0_4px_14px_rgba(35,20,10,0.42)]';
+  if (id === 'guandu_intro') {
+    return (
+      <div className={`${frameCls} bg-[#e6cda0]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <circle cx="210" cy="48" r="36" fill="#d96b38" opacity="0.82" />
+          <circle cx="210" cy="48" r="52" fill="#f4b942" opacity="0.22" />
+          <path d="M0 98 Q95 44 190 88 T420 68 V152 H0 Z" fill="#b99c72" />
+          <path d="M0 112 Q115 70 230 102 T420 84 V152 H0 Z" fill="#8f7550" />
+          {/* Yellow River ribbon */}
+          <path d="M0 118 Q130 98 220 120 T420 108 V138 Q300 132 210 142 T0 138 Z" fill="#5e91a3" opacity="0.92" />
+          {/* Cloud layer */}
+          <path className="paper-float-slow" d="M36 44 Q58 26 84 40 Q106 32 124 44 Z" fill="#f7efde" opacity="0.85" />
+          <path className="paper-float-slow" d="M294 38 Q318 22 346 34 Q366 28 384 38 Z" fill="#f7efde" opacity="0.82" />
+          {/* Cao blue fortress & banners (south) */}
+          <rect x="64" y="96" width="68" height="32" fill="#e5d0a1" stroke="#3a2819" strokeWidth="2" />
+          <path d="M56 96 L98 74 L140 96 Z" fill="#2b4c7e" stroke="#231f20" strokeWidth="1.8" />
+          <line x1="98" y1="74" x2="98" y2="48" stroke="#4a301d" strokeWidth="2.5" />
+          <path d="M98 48 L124 54 L118 66 L98 62 Z" fill="#2b4c7e" stroke="#d4af37" strokeWidth="1.2" />
+          {/* Yuan red banners (north) */}
+          <rect x="292" y="80" width="70" height="30" fill="#dcc296" stroke="#3a2819" strokeWidth="2" />
+          <path d="M284 80 L327 58 L370 80 Z" fill="#a62c2b" stroke="#231f20" strokeWidth="1.8" />
+          <line x1="327" y1="58" x2="327" y2="34" stroke="#4a301d" strokeWidth="2.5" />
+          <path d="M327 34 L354 40 L348 52 L327 48 Z" fill="#a62c2b" stroke="#f2c968" strokeWidth="1.2" />
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#2a1d12]/40 to-transparent" />
+      </div>
+    );
+  }
+  if (id === 'chibi_intro') {
+    return (
+      <div className={`${frameCls} bg-[#213347]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <circle cx="330" cy="36" r="24" fill="#f7e3a1" opacity="0.92" />
+          <circle cx="342" cy="30" r="20" fill="#213347" />
+          <path d="M0 96 L48 42 L106 74 L142 98 V152 H0 Z" fill="#5e2a24" stroke="#2b1210" strokeWidth="2" />
+          <path d="M294 94 L334 52 L390 76 L420 62 V152 H294 Z" fill="#3a2b34" stroke="#1e151a" strokeWidth="2" />
+          {/* Yangtze moonlit water */}
+          <rect y="98" width="420" height="54" fill="#1d4454" />
+          <path className="paper-wind-dash" d="M20 116 Q110 106 210 118 T400 112" stroke="#9fc6d1" strokeWidth="2" fill="none" opacity="0.45" />
+          <path className="paper-wind-dash" d="M0 134 Q130 124 260 136 T420 130" stroke="#9fc6d1" strokeWidth="2" fill="none" opacity="0.35" />
+          {/* Sun-Liu ship & lantern */}
+          <path d="M126 118 L146 132 H214 L232 118 L208 112 H148 Z" fill="#7c5636" stroke="#2b1a10" strokeWidth="2" />
+          <line x1="178" y1="112" x2="178" y2="66" stroke="#3a2414" strokeWidth="3" />
+          <path d="M178 68 L216 86 L178 104 Z" fill="#f2e4c7" stroke="#2b4c7e" strokeWidth="1.8" />
+          <circle cx="152" cy="108" r="4" fill="#f4b942" />
+          <circle cx="152" cy="108" r="10" fill="#f4b942" opacity="0.25" />
+          {/* Distant Cao chained fires */}
+          <circle className="paper-flame-pulse" cx="290" cy="96" r="5" fill="#d94826" />
+          <circle className="paper-flame-pulse" cx="316" cy="96" r="6" fill="#f4a236" />
+          <circle className="paper-flame-pulse" cx="344" cy="96" r="5" fill="#d94826" />
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#111924]/55 to-transparent" />
+      </div>
+    );
+  }
+  if (id === 'victory') {
+    return (
+      <div className={`${frameCls} bg-[#efe0bf]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <circle cx="210" cy="74" r="58" fill="#d94826" opacity="0.88" />
+          <circle cx="210" cy="74" r="78" fill="#f4b942" opacity="0.26" />
+          <path d="M0 118 Q90 66 210 104 T420 78 V152 H0 Z" fill="#a68a5c" />
+          <path d="M0 130 Q120 92 250 122 T420 100 V152 H0 Z" fill="#70593a" />
+          <line x1="170" y1="126" x2="170" y2="36" stroke="#3a2414" strokeWidth="3.5" />
+          <path className="paper-wind-dash" d="M170 38 L244 50 L232 76 L170 68 Z" fill="#d4af37" stroke="#5a4307" strokeWidth="2" />
+          <g className="paper-float-slow">
+            <rect x="64" y="28" width="10" height="6" rx="1" fill="#d94826" transform="rotate(18 69 31)" />
+            <rect x="336" y="34" width="10" height="6" rx="1" fill="#2b4c7e" transform="rotate(-22 341 37)" />
+            <rect x="116" y="54" width="8" height="5" rx="1" fill="#d4af37" transform="rotate(35 120 56)" />
+            <rect x="292" y="22" width="8" height="5" rx="1" fill="#d94826" transform="rotate(-12 296 24)" />
+          </g>
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#3a2414]/35 to-transparent" />
+      </div>
+    );
+  }
+  if (id === 'defeat') {
+    return (
+      <div className={`${frameCls} bg-[#2b2d38]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <circle cx="96" cy="42" r="24" fill="#cfd6dc" opacity="0.55" />
+          <path d="M0 102 Q100 54 220 96 T420 82 V152 H0 Z" fill="#464854" />
+          <path className="paper-float-slow" d="M0 118 Q130 92 260 116 T420 106 V152 H0 Z" fill="#d4d2cc" opacity="0.18" />
+          <line x1="210" y1="138" x2="232" y2="54" stroke="#221c18" strokeWidth="3.5" />
+          <path d="M230 56 L268 78 L256 106 L224 82 Z" fill="#6b5e58" stroke="#231f20" strokeWidth="1.6" />
+          <rect x="150" y="96" width="54" height="36" fill="#32343e" stroke="#1e1f26" strokeWidth="2" />
+          <path d="M140 98 L177 78 L214 98 Z" fill="#4c4a52" />
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#16171d]/55 to-transparent" />
+      </div>
+    );
+  }
   if (id === 'baima') {
     return (
-      <svg viewBox="0 0 360 112" className="mb-3 h-[112px] w-full rounded border border-[#231f20]/20 bg-[#efe2c6]">
-        <circle cx="282" cy="38" r="24" fill="#d95b3b" opacity="0.88" />
-        <path d="M0 86 Q70 50 150 78 T360 66 V112 H0 Z" fill="#c9ae84" />
-        <path d="M0 94 Q95 66 200 88 T360 76 V112 H0 Z" fill="#9c8058" />
-        <path d="M126 84 l14-26 22-8 24 6 14 14-8 14z" fill="#2b4c7e" stroke="#1d2b44" strokeWidth="2" />
-        <path d="M150 56 l-4-16 10-4 8 10z" fill="#f2e8d5" stroke="#1d2b44" strokeWidth="1.5" />
-        <line x1="168" y1="54" x2="210" y2="22" stroke="#5a3b22" strokeWidth="3" strokeLinecap="round" />
-        <path d="M198 22 l26 4-8 14-22-4z" fill="#2b4c7e" stroke="#d4af37" strokeWidth="1.5" />
-        <path d="M36 92 l14-36h10l12 36z" fill="#a62c2b" opacity="0.85" />
-        <path d="M294 90 l12-30h8l10 30z" fill="#a62c2b" opacity="0.85" />
-        <path d="M40 42 q18-10 36 0" stroke="#f2e8d5" strokeWidth="3" fill="none" opacity="0.7" />
-      </svg>
+      <div className={`${frameCls} bg-[#efe2c6]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <circle cx="328" cy="48" r="32" fill="#d95b3b" opacity="0.88" />
+          <path d="M0 114 Q84 62 180 104 T420 84 V152 H0 Z" fill="#c9ae84" />
+          <path d="M0 126 Q116 86 240 116 T420 98 V152 H0 Z" fill="#9c8058" />
+          <path d="M148 116 l18-36 30-10 32 8 18 18-10 20z" fill="#2b4c7e" stroke="#1d2b44" strokeWidth="2.2" />
+          <path d="M180 78 l-5-22 14-6 10 14z" fill="#f2e8d5" stroke="#1d2b44" strokeWidth="1.8" />
+          <line x1="204" y1="74" x2="262" y2="28" stroke="#5a3b22" strokeWidth="3.5" strokeLinecap="round" />
+          <path className="paper-wind-dash" d="M244 28 l36 6-10 18-30-6z" fill="#2b4c7e" stroke="#d4af37" strokeWidth="1.6" />
+          <path d="M40 126 l18-48h12l16 48z" fill="#a62c2b" opacity="0.88" />
+          <path d="M342 124 l16-42h10l14 42z" fill="#a62c2b" opacity="0.88" />
+          <path className="paper-float-slow" d="M46 48 q24-12 48 0" stroke="#f7efde" strokeWidth="4" fill="none" opacity="0.78" />
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#3a2414]/35 to-transparent" />
+      </div>
     );
   }
   if (id === 'xuyou') {
     return (
-      <svg viewBox="0 0 360 112" className="mb-3 h-[112px] w-full rounded border border-[#231f20]/20 bg-[#2d364d]">
-        <circle cx="180" cy="36" r="22" fill="#f6df9d" opacity="0.92" />
-        <rect x="134" y="62" width="92" height="36" fill="#d9c293" stroke="#3a2819" strokeWidth="2" />
-        <path d="M120 64 L180 34 L240 64 Z" fill="#c99d4a" stroke="#3a2819" strokeWidth="2" />
-        <rect x="168" y="76" width="24" height="22" fill="#4a3520" />
-        <path d="M0 78 Q55 38 118 72 L96 112 H0 Z" fill="#ece2ce" opacity="0.92" />
-        <path d="M360 76 Q300 34 242 70 L264 112 H360 Z" fill="#ece2ce" opacity="0.92" />
-        <circle cx="80" cy="24" r="2" fill="#f6df9d" />
-        <circle cx="288" cy="26" r="2" fill="#f6df9d" />
-        <circle cx="242" cy="18" r="1.5" fill="#f6df9d" />
-      </svg>
+      <div className={`${frameCls} bg-[#2a344c]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <circle cx="210" cy="44" r="28" fill="#f6df9d" opacity="0.92" />
+          <circle cx="210" cy="44" r="42" fill="#f6df9d" opacity="0.18" />
+          <rect x="156" y="84" width="108" height="48" fill="#d9c293" stroke="#3a2819" strokeWidth="2.2" />
+          <path d="M138 86 L210 46 L282 86 Z" fill="#c99d4a" stroke="#3a2819" strokeWidth="2.2" />
+          <rect x="196" y="102" width="28" height="30" fill="#4a3520" />
+          <path className="paper-float-slow" d="M0 104 Q68 50 142 96 L116 152 H0 Z" fill="#ece2ce" opacity="0.92" />
+          <path className="paper-float-slow" d="M420 102 Q348 44 278 92 L304 152 H420 Z" fill="#ece2ce" opacity="0.92" />
+          <circle cx="92" cy="30" r="2.2" fill="#f6df9d" />
+          <circle cx="332" cy="34" r="2.4" fill="#f6df9d" />
+          <circle cx="282" cy="20" r="1.8" fill="#f6df9d" />
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#1a2030]/45 to-transparent" />
+      </div>
     );
   }
   if (id === 'chibi_arrows') {
     return (
-      <svg viewBox="0 0 360 112" className="mb-3 h-[112px] w-full rounded border border-[#231f20]/20 bg-[#3a4a5e]">
-        <rect y="74" width="360" height="38" fill="#2a4354" />
-        <path d="M0 68 Q60 44 130 64 T270 60 T360 66 V82 H0 Z" fill="#dce5e8" opacity="0.45" />
-        <path d="M106 82 L134 94 H226 L254 82 L222 76 H138 Z" fill="#7c5636" stroke="#362417" strokeWidth="2" />
-        <rect x="148" y="54" width="64" height="24" rx="3" fill="#e5d0a1" stroke="#5a3b22" strokeWidth="1.8" />
-        <path d="M178 54 V24 L208 36 L178 44" fill="#2b4c7e" stroke="#d4af37" strokeWidth="1.4" />
-        <g stroke="#f2e8d5" strokeWidth="2" strokeLinecap="round">
-          <line x1="68" y1="20" x2="152" y2="58" />
-          <line x1="88" y1="14" x2="168" y2="56" />
-          <line x1="54" y1="32" x2="146" y2="66" />
-          <line x1="112" y1="12" x2="186" y2="54" />
-        </g>
-        <path d="M22 92 Q90 86 150 96 T290 92 T350 96" stroke="#8fb3bd" strokeWidth="2" fill="none" opacity="0.5" />
-      </svg>
+      <div className={`${frameCls} bg-[#34465a]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <rect y="98" width="420" height="54" fill="#233d4f" />
+          <path className="paper-float-slow" d="M0 90 Q70 58 152 84 T314 78 T420 88 V108 H0 Z" fill="#dce5e8" opacity="0.45" />
+          <path d="M124 110 L158 128 H264 L296 110 L258 100 H162 Z" fill="#7c5636" stroke="#362417" strokeWidth="2.2" />
+          <rect x="174" y="72" width="72" height="32" rx="4" fill="#e5d0a1" stroke="#5a3b22" strokeWidth="2" />
+          <path d="M210 72 V32 L248 48 L210 58" fill="#2b4c7e" stroke="#d4af37" strokeWidth="1.6" />
+          <g className="paper-wind-dash" stroke="#f6edd8" strokeWidth="2.2" strokeLinecap="round">
+            <line x1="68" y1="24" x2="178" y2="76" />
+            <line x1="94" y1="16" x2="196" y2="74" />
+            <line x1="50" y1="42" x2="170" y2="86" />
+            <line x1="126" y1="12" x2="218" y2="72" />
+          </g>
+          <path className="paper-wind-dash" d="M24 126 Q106 118 176 130 T336 124 T410 130" stroke="#8fb3bd" strokeWidth="2" fill="none" opacity="0.55" />
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#162836]/45 to-transparent" />
+      </div>
     );
   }
   if (id === 'chibi_wind') {
     return (
-      <svg viewBox="0 0 360 112" className="mb-3 h-[112px] w-full rounded border border-[#231f20]/20 bg-[#2b3f4f]">
-        <circle cx="92" cy="34" r="20" fill="#f6df9d" opacity="0.9" />
-        <rect x="140" y="68" width="80" height="44" fill="#d9c293" stroke="#3a2819" strokeWidth="2" />
-        <path d="M126 70 L180 42 L234 70 Z" fill="#2b4c7e" stroke="#d4af37" strokeWidth="1.8" />
-        <g stroke="#d8ece8" strokeWidth="3.2" fill="none" strokeLinecap="round" opacity="0.88">
-          <path d="M28 52 Q120 26 210 46 T340 30" />
-          <path d="M52 72 Q150 48 242 64 T352 50" />
-          <path d="M18 90 Q110 74 205 86 T334 74" />
-        </g>
-        <path d="M180 42 V18 L218 24 L180 34" fill="#a62c2b" stroke="#f2e8d5" strokeWidth="1.2" />
-      </svg>
+      <div className={`${frameCls} bg-[#273d4e]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <circle cx="106" cy="44" r="24" fill="#f6df9d" opacity="0.92" />
+          <rect x="164" y="92" width="92" height="60" fill="#d9c293" stroke="#3a2819" strokeWidth="2.2" />
+          <path d="M148 94 L210 56 L272 94 Z" fill="#2b4c7e" stroke="#d4af37" strokeWidth="2" />
+          <g className="paper-wind-dash" stroke="#d8ece8" strokeWidth="3.6" fill="none" strokeLinecap="round" opacity="0.9">
+            <path d="M28 66 Q138 34 246 60 T400 38" />
+            <path d="M56 96 Q174 62 282 84 T410 64" />
+            <path d="M16 122 Q128 100 240 116 T392 98" />
+          </g>
+          <path d="M210 56 V22 L258 32 L210 44" fill="#a62c2b" stroke="#f2e8d5" strokeWidth="1.4" />
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#162530]/45 to-transparent" />
+      </div>
     );
   }
   if (id === 'chibi_fire') {
     return (
-      <svg viewBox="0 0 360 112" className="mb-3 h-[112px] w-full rounded border border-[#d94826]/45 bg-[#2e1e22]">
-        <rect y="78" width="360" height="34" fill="#5e2a24" />
-        <path d="M68 112 Q84 36 122 60 Q148 14 176 54 Q206 10 232 58 Q266 26 292 112 Z" fill="#d94826" />
-        <path d="M98 112 Q118 52 148 72 Q178 30 202 68 Q232 42 258 112 Z" fill="#f4a236" />
-        <path d="M74 88 L96 98 H158 L174 88 L156 80 H92 Z" fill="#3b221a" stroke="#1e1210" strokeWidth="1.8" />
-        <path d="M186 88 L208 98 H270 L286 88 L268 80 H204 Z" fill="#3b221a" stroke="#1e1210" strokeWidth="1.8" />
-        <line x1="158" y1="90" x2="202" y2="90" stroke="#f4b942" strokeWidth="3.5" strokeDasharray="4 3" />
-        <path d="M20 100 Q120 92 220 102 T346 98" stroke="#f4a236" strokeWidth="2" fill="none" opacity="0.6" />
-      </svg>
+      <div className={`${frameCls} border-[#d94826]/55 bg-[#2e1b1f]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <rect y="106" width="420" height="46" fill="#5e2a24" />
+          <g className="paper-flame-pulse">
+            <path d="M74 152 Q96 44 140 78 Q172 14 206 72 Q240 10 272 76 Q312 32 346 152 Z" fill="#d94826" />
+            <path d="M112 152 Q138 68 172 94 Q206 38 238 90 Q272 54 306 152 Z" fill="#f4a236" />
+          </g>
+          <path d="M84 118 L112 132 H184 L204 118 L180 106 H106 Z" fill="#3b221a" stroke="#1e1210" strokeWidth="2" />
+          <path d="M218 118 L244 132 H316 L336 118 L314 106 H240 Z" fill="#3b221a" stroke="#1e1210" strokeWidth="2" />
+          <line x1="184" y1="120" x2="236" y2="120" stroke="#f4b942" strokeWidth="4" strokeDasharray="5 4" />
+          <path className="paper-wind-dash" d="M20 136 Q140 124 260 138 T406 132" stroke="#f4a236" strokeWidth="2.2" fill="none" opacity="0.6" />
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#200e0c]/55 to-transparent" />
+      </div>
     );
   }
   return (
-    <svg viewBox="0 0 360 112" className="mb-3 h-[112px] w-full rounded border border-[#d94826]/40 bg-[#3a1f1b]">
-      <circle cx="180" cy="70" r="78" fill="#d94826" opacity="0.32" />
-      <path d="M90 112 Q100 36 140 58 Q166 10 184 54 Q212 18 228 62 Q260 40 272 112 Z" fill="#d94826" />
-      <path d="M116 112 Q128 54 156 72 Q176 32 194 70 Q218 44 240 112 Z" fill="#f4a236" />
-      <path d="M144 112 Q160 72 180 88 Q198 62 216 112 Z" fill="#ffe699" />
-      <rect x="116" y="78" width="128" height="34" fill="#3a231c" stroke="#1e1210" strokeWidth="2" />
-      <path d="M100 82 L180 54 L260 82 Z" fill="#4f291e" stroke="#f4a236" strokeWidth="1.5" />
-    </svg>
+    <div className={`${frameCls} border-[#d94826]/50 bg-[#3a1f1b]`}>
+      <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+        <circle cx="210" cy="96" r="96" fill="#d94826" opacity="0.34" />
+        <g className="paper-flame-pulse">
+          <path d="M100 152 Q114 48 162 76 Q194 12 214 70 Q248 20 268 82 Q306 50 322 152 Z" fill="#d94826" />
+          <path d="M132 152 Q148 70 182 96 Q206 40 228 94 Q256 56 284 152 Z" fill="#f4a236" />
+          <path d="M168 152 Q186 96 210 118 Q232 82 252 152 Z" fill="#ffe699" />
+        </g>
+        <rect x="134" y="106" width="152" height="46" fill="#3a231c" stroke="#1e1210" strokeWidth="2.2" />
+        <path d="M114 110 L210 72 L306 110 Z" fill="#4f291e" stroke="#f4a236" strokeWidth="1.8" />
+      </svg>
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#200e0c]/55 to-transparent" />
+    </div>
   );
 }
 
