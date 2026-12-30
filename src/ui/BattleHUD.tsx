@@ -1,9 +1,17 @@
+import type { BattleThemeId } from '../core/battle/BattleTerrain';
 import type { DeployPresetId } from '../core/battle/BattleWorld';
 import { FORMATION_CONFIGS, FORMATION_ORDER, isFormationAllowed } from '../core/data/formations';
 import { UNIT_GENERAL, type UnitType } from '../core/data/units';
 import { BATTLE_THEME_LABELS } from '../render/SceneManager';
 import { useGameStore } from '../store/useGameStore';
-import { DeployPresetDiagram, FormationDiagram, RotateIcon } from './PapercraftIcons';
+import { DeployPresetDiagram, FormationDiagram, RotateIcon, ThemeMapThumb } from './PapercraftIcons';
+
+const SANDBOX_THEMES: { id: BattleThemeId; label: string }[] = [
+  { id: 'plains', label: '原野' },
+  { id: 'river_ford', label: '渡口' },
+  { id: 'fortress', label: '要塞' },
+  { id: 'wuchao_night', label: '夜袭' },
+];
 
 const DEPLOY_PRESETS: { id: DeployPresetId; label: string; title: string }[] = [
   { id: 'balanced', label: '衡阵', title: '盾前枪后弓殿，骑兵分守两翼' },
@@ -85,6 +93,26 @@ export function BattleHUD() {
           >
             回大地图
           </button>
+        )}
+        {battleOrigin === 'sandbox' && phase === 'deploy' && (
+          <div className="grid grid-cols-2 gap-1 rounded border border-[#231f20]/25 bg-[#f2e8d5]/90 p-1 shadow-sm backdrop-blur-[2px]">
+            {SANDBOX_THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                title={BATTLE_THEME_LABELS[t.id]}
+                onClick={() => actions.switchBattleTheme(t.id)}
+                className={`flex cursor-pointer items-center gap-1 rounded border px-1.5 py-1 text-[10px] font-semibold transition ${
+                  battleTheme === t.id
+                    ? 'border-[#d4af37] bg-[#2b4c7e] text-[#f8f2e4]'
+                    : 'border-[#231f20]/20 bg-[#faf4e8] text-[#231f20] hover:bg-[#e5d4b3]'
+                }`}
+              >
+                <ThemeMapThumb id={t.id} />
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
 

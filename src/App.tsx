@@ -231,6 +231,7 @@ export default function App() {
       audioManager.playPaperFold();
       const theme = getBattleThemeForNode(cfg.nodeId);
       sceneManager.setBattleTheme(theme);
+      world.setTheme(theme);
       world.initFromCampaign(cfg);
       battleRenderer.bindWorld(world);
       battleRenderer.triggerPopUpTransition();
@@ -461,6 +462,15 @@ export default function App() {
           pushBattleSnapshot();
         }
       },
+      switchBattleTheme: (theme) => {
+        audioManager.unlock();
+        world.setTheme(theme);
+        sceneManager.setBattleTheme(theme);
+        battleFX.reset();
+        audioManager.playPaperFold();
+        useGameStore.getState().setSceneMode('battle', 'sandbox', '沙盒演武', theme);
+        pushBattleSnapshot();
+      },
       orderAllAttack: () => {
         audioManager.unlock();
         if (world.orderAllAttack()) {
@@ -599,6 +609,7 @@ export default function App() {
         audioManager.playPaperFold();
         const latestSettings = useGameStore.getState().settings;
         sceneManager.setBattleTheme('plains');
+        world.setTheme('plains');
         world.setArmyScale(latestSettings.armyScale);
         world.restartBattle();
         battleRenderer.bindWorld(world);

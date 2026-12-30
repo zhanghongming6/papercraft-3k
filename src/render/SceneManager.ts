@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { getTerrainHeight } from '../core/battle/BattleWorld';
-import { PAPER_PALETTE, createPaperTextures, createPapercraftCutoutPropMaterial, type PaperTextureSet, type SoldierShaderUniforms } from './PaperMaterials';
+import { getBattleTerrain, type BattleThemeId } from '../core/battle/BattleTerrain';
+import {
+  PAPER_PALETTE,
+  createInkWaterMaterial,
+  createPaperTextures,
+  createPapercraftCutoutPropMaterial,
+  type PaperTextureSet,
+  type SoldierShaderUniforms,
+} from './PaperMaterials';
 import {
   PaperPost,
   enableSoftShadows,
@@ -12,7 +20,7 @@ import {
 
 export type ShadowQuality = 'off' | 'medium' | 'high';
 export type PerformanceMode = 'eco' | 'balanced' | 'high';
-export type BattleThemeId = 'plains' | 'wuchao_night' | 'river_ford' | 'fortress';
+export type { BattleThemeId };
 
 export const BATTLE_THEME_LABELS: Record<BattleThemeId, string> = {
   plains: '原野昼战',
@@ -174,45 +182,26 @@ function paintBattlefieldGroundTexture(
 
   // Theme-specific geographical landmarks painted into the Xuan-paper ground
   if (theme === 'river_ford') {
-    const ry = ((-42 / worldSpan) + 0.5) * size;
+    const ry = size * 0.5;
     g.save();
     g.lineCap = 'round';
-    // Sandy reed bank
-    g.strokeStyle = 'rgba(214, 194, 148, 0.72)';
-    g.lineWidth = 74;
+    // Sandy reed bank aligned with real waterBand z in [-6, 6]
+    g.strokeStyle = 'rgba(214, 194, 148, 0.78)';
+    g.lineWidth = 72;
     g.beginPath();
-    for (let px = 0; px <= size; px += 24) {
-      const py = ry + Math.sin(px * 0.014) * 18;
-      if (px === 0) g.moveTo(px, py);
-      else g.lineTo(px, py);
-    }
+    g.moveTo(0, ry);
+    g.lineTo(size, ry);
     g.stroke();
-    // Ink-wash Yellow River ford water channel
-    g.strokeStyle = 'rgba(104, 142, 148, 0.58)';
-    g.lineWidth = 44;
+    // Subtle wet bank edge
+    g.strokeStyle = 'rgba(104, 142, 148, 0.35)';
+    g.lineWidth = 46;
     g.stroke();
-    g.strokeStyle = 'rgba(66, 102, 108, 0.35)';
-    g.lineWidth = 10;
-    g.setLineDash([28, 18]);
-    g.stroke();
-    g.setLineDash([]);
-    // Shallow stone ford crossing across the center
-    g.fillStyle = 'rgba(220, 202, 166, 0.78)';
-    g.fillRect(size * 0.44, ry - 26, size * 0.12, 52);
     g.restore();
   } else if (theme === 'fortress') {
     g.save();
-    const northY = ((-60 / worldSpan) + 0.5) * size;
-    const southY = ((60 / worldSpan) + 0.5) * size;
-    g.strokeStyle = 'rgba(104, 78, 48, 0.42)';
-    g.lineWidth = 8;
-    g.setLineDash([26, 10]);
-    g.strokeRect(size * 0.24, northY - 12, size * 0.52, 24);
-    g.strokeRect(size * 0.24, southY - 12, size * 0.52, 24);
-    g.setLineDash([]);
-    g.fillStyle = 'rgba(166, 140, 104, 0.34)';
-    g.fillRect(size * 0.26, northY - 8, size * 0.48, 16);
-    g.fillRect(size * 0.26, southY - 8, size * 0.48, 16);
+    const wallY = ((-10 / worldSpan) + 0.5) * size;
+    g.fillStyle = 'rgba(148, 120, 84, 0.34)';
+    g.fillRect(size * 0.24, wallY - 12, size * 0.52, 24);
     g.restore();
   }
 
@@ -545,6 +534,12 @@ export class SceneManager {
   private readonly campMesh: THREE.InstancedMesh;
   private readonly terrainMat: THREE.MeshLambertMaterial;
   private readonly themeGroundTextures = new Map<BattleThemeId, THREE.CanvasTexture>();
+  private readonly themePropGroups = new Map<BattleThemeId, THREE.Group>();
+  private readonly uWaterTime = { value: 0 };
+  private readonly brazierFlames: THREE.Mesh[] = [];
+  private pineMat: THREE.Material | null = null;
+  private pineDepthMat: THREE.Material | null = null;
+  private pineGeo: THREE.BufferGeometry | null = null;
   private currentTheme: BattleThemeId = 'plains';
   private perfMode: PerformanceMode = 'balanced';
   private tiltShiftEnabled = true;
@@ -657,6 +652,9 @@ export class SceneManager {
     this.campMesh = this.createPrintedCamps();
     this.scene.add(this.campMesh);
 
+    // Build initial interactive terrain props for 'plains' (ambush forest groves)
+    this.ensureThemeProps('plains');
+
     // Authentic xikhar/papercraft macro tilt-shift post chain + ACES warm paper grade
     this.post = new PaperPost(this.renderer, this.scene, this.camera, {
       focusBand: 0.38,
@@ -708,6 +706,9 @@ export class SceneManager {
     }
 
     const geo = buildCrossCardGeometry(4.6, 5.8);
+    this.pineGeo = geo;
+    this.pineMat = material;
+    this.pineDepthMat = depthMaterial;
     const mesh = new THREE.InstancedMesh(geo, material, positions.length);
     mesh.customDepthMaterial = depthMaterial;
     mesh.castShadow = true;
@@ -933,7 +934,170 @@ export class SceneManager {
     this.post.apply();
   }
 
+  private ensureThemeProps(theme: BattleThemeId): void {
+    let existing = this.themePropGroups.get(theme);
+    if (!existing) {
+      existing = new THREE.Group();
+      const layout = getBattleTerrain(theme);
+
+      // Ambush forest groves (1 ground-circle decal batch + 1 instanced pine batch)
+      if (layout.forests.length > 0 && this.pineGeo && this.pineMat) {
+        const ringGeo = new THREE.CircleGeometry(1, 24);
+        ringGeo.rotateX(-Math.PI / 2);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: theme === 'wuchao_night' ? 0x2f4732 : 0x4f734e,
+          transparent: true,
+          opacity: theme === 'wuchao_night' ? 0.34 : 0.24,
+          depthWrite: false,
+        });
+        const rand = seededRand(theme === 'plains' ? 3011 : theme === 'river_ford' ? 3022 : 3033);
+        const treeSpots: { x: number; z: number; scale: number; rot: number }[] = [];
+        for (const f of layout.forests) {
+          const decal = new THREE.Mesh(ringGeo, ringMat);
+          decal.position.set(f.x, 0.05, f.z);
+          decal.scale.setScalar(f.radius);
+          decal.matrixAutoUpdate = false;
+          decal.updateMatrix();
+          existing.add(decal);
+
+          const count = Math.round(f.radius * 0.9);
+          for (let i = 0; i < count; i++) {
+            const ang = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.5;
+            const r = f.radius * (0.28 + rand() * 0.6);
+            treeSpots.push({
+              x: f.x + Math.cos(ang) * r,
+              z: f.z + Math.sin(ang) * r,
+              scale: 0.72 + rand() * 0.45,
+              rot: rand() * Math.PI * 2,
+            });
+          }
+        }
+        const grove = new THREE.InstancedMesh(this.pineGeo, this.pineMat, treeSpots.length);
+        grove.customDepthMaterial = this.pineDepthMat ?? undefined;
+        grove.castShadow = true;
+        grove.receiveShadow = true;
+        grove.matrixAutoUpdate = false;
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < treeSpots.length; i++) {
+          const p = treeSpots[i];
+          dummy.position.set(p.x, getTerrainHeight(p.x, p.z) - 0.08, p.z);
+          dummy.rotation.set(0, p.rot, 0);
+          dummy.scale.setScalar(p.scale);
+          dummy.updateMatrix();
+          grove.setMatrixAt(i, dummy.matrix);
+        }
+        grove.instanceMatrix.needsUpdate = true;
+        grove.updateMatrix();
+        existing.add(grove);
+      }
+
+      // River ford: flowing ink-wash water ribbon + 2 wooden papercraft bridges
+      if (layout.water) {
+        const wDepth = layout.water.zMax - layout.water.zMin;
+        const waterGeo = new THREE.PlaneGeometry(240, wDepth);
+        waterGeo.rotateX(-Math.PI / 2);
+        const waterMat = createInkWaterMaterial(this.uWaterTime);
+        const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+        waterMesh.position.set(0, 0.08, (layout.water.zMin + layout.water.zMax) * 0.5);
+        waterMesh.renderOrder = 1;
+        waterMesh.matrixAutoUpdate = false;
+        waterMesh.updateMatrix();
+        existing.add(waterMesh);
+
+        const deckMat = paperMaterial({ color: '#a87d52' });
+        const railMat = paperMaterial({ color: '#5e3e24' });
+        for (const b of layout.water.bridges) {
+          const bw = b.halfW * 2;
+          const deck = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.28, wDepth + 2.4), deckMat);
+          deck.position.set(b.x, 0.14, 0);
+          deck.castShadow = true;
+          deck.receiveShadow = true;
+          deck.matrixAutoUpdate = false;
+          deck.updateMatrix();
+          existing.add(deck);
+
+          for (const side of [-1, 1]) {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.85, wDepth + 2.4), railMat);
+            rail.position.set(b.x + side * (b.halfW - 0.25), 0.55, 0);
+            rail.castShadow = true;
+            rail.matrixAutoUpdate = false;
+            rail.updateMatrix();
+            existing.add(rail);
+          }
+        }
+      }
+
+      // Fortress: 3 folded wooden palisade ramparts leaving wide gates
+      if (layout.walls.length > 0) {
+        const wallMat = paperMaterial({ color: '#7c5636' });
+        const capMat = paperMaterial({ color: '#4a311e' });
+        for (const w of layout.walls) {
+          const ww = w.xMax - w.xMin;
+          const wd = w.zMax - w.zMin;
+          const cx = (w.xMin + w.xMax) * 0.5;
+          const cz = (w.zMin + w.zMax) * 0.5;
+          const body = new THREE.Mesh(new THREE.BoxGeometry(ww, 3.2, wd), wallMat);
+          body.position.set(cx, 1.6, cz);
+          body.castShadow = true;
+          body.receiveShadow = true;
+          body.matrixAutoUpdate = false;
+          body.updateMatrix();
+          existing.add(body);
+
+          const top = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.5, 0.48, wd + 0.5), capMat);
+          top.position.set(cx, 3.32, cz);
+          top.castShadow = true;
+          top.matrixAutoUpdate = false;
+          top.updateMatrix();
+          existing.add(top);
+
+          // Gatepost piers
+          for (const ex of [w.xMin + 0.8, w.xMax - 0.8]) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(1.6, 4.4, wd + 1.0), capMat);
+            post.position.set(ex, 2.2, cz);
+            post.castShadow = true;
+            post.matrixAutoUpdate = false;
+            post.updateMatrix();
+            existing.add(post);
+          }
+        }
+      }
+
+      // Wuchao night raid: 4 glowing grain-stack braziers with animated flames
+      if (layout.braziers.length > 0) {
+        const baseMat = paperMaterial({ color: '#5c3c22' });
+        const flameMatHot = new THREE.MeshBasicMaterial({ color: 0xf4a236 });
+        const flameMatRed = new THREE.MeshBasicMaterial({ color: 0xd94826 });
+        for (let i = 0; i < layout.braziers.length; i++) {
+          const br = layout.braziers[i];
+          const stack = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.6, 1.4, 8), baseMat);
+          stack.position.set(br.x, 0.7, br.z);
+          stack.castShadow = true;
+          stack.matrixAutoUpdate = false;
+          stack.updateMatrix();
+          existing.add(stack);
+
+          const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(1.25, 3.8, 5),
+            i % 2 === 0 ? flameMatHot : flameMatRed
+          );
+          cone.position.set(br.x, 2.8, br.z);
+          existing.add(cone);
+          this.brazierFlames.push(cone);
+        }
+      }
+
+      this.themePropGroups.set(theme, existing);
+      this.scene.add(existing);
+    }
+
+    this.themePropGroups.forEach((grp, id) => {
+      grp.visible = id === theme;
+    });
+  }
+
   setBattleTheme(theme: BattleThemeId): void {
+    this.ensureThemeProps(theme);
     if (this.currentTheme === theme && this.themeGroundTextures.has(theme)) return;
     this.currentTheme = theme;
 
@@ -1018,6 +1182,12 @@ export class SceneManager {
   }
 
   render(time = 0): void {
+    this.uWaterTime.value = time;
+    if (this.currentTheme === 'wuchao_night' && this.brazierFlames.length > 0) {
+      for (let i = 0; i < this.brazierFlames.length; i++) {
+        this.brazierFlames[i].scale.y = 0.78 + Math.sin(time * 9.5 + i * 1.9) * 0.3;
+      }
+    }
     this.post.render(time);
   }
 
@@ -1041,6 +1211,20 @@ export class SceneManager {
     for (let i = 0; i < this.propTextures.length; i++) this.propTextures[i].dispose();
     this.themeGroundTextures.forEach((tex) => tex.dispose());
     this.themeGroundTextures.clear();
+    this.themePropGroups.forEach((grp) => {
+      grp.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          if (obj.geometry !== this.pineGeo) obj.geometry.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            if (m !== this.pineMat && m !== this.pineDepthMat) m.dispose();
+          });
+        }
+      });
+      this.scene.remove(grp);
+    });
+    this.themePropGroups.clear();
+    this.brazierFlames.length = 0;
     this.paperMaps.colorMap.dispose();
     this.paperMaps.normalMap.dispose();
     this.paperMaps.contactShadowMap.dispose();

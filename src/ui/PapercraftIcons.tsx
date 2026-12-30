@@ -1,3 +1,4 @@
+import type { BattleThemeId } from '../core/battle/BattleTerrain';
 import type { DeployPresetId } from '../core/battle/BattleWorld';
 import type { CampaignEventId } from '../core/campaign/EventSystem';
 import type { NodeBuildingId, StratagemId } from '../core/data/guanduMap';
@@ -238,6 +239,46 @@ export function EventIllustration({ id }: { id: CampaignEventId }) {
       <path d="M144 112 Q160 72 180 88 Q198 62 216 112 Z" fill="#ffe699" />
       <rect x="116" y="78" width="128" height="34" fill="#3a231c" stroke="#1e1210" strokeWidth="2" />
       <path d="M100 82 L180 54 L260 82 Z" fill="#4f291e" stroke="#f4a236" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+export function ThemeMapThumb({ id }: { id: BattleThemeId }) {
+  if (id === 'river_ford') {
+    return (
+      <svg width="28" height="16" viewBox="0 0 28 16" className="shrink-0 rounded-[2px] border border-[#231f20]/25" aria-hidden="true">
+        <rect width="28" height="16" fill="#ebe2cf" />
+        <rect y="5.5" width="28" height="5" fill="#5e96a8" />
+        <rect x="6" y="4.5" width="4.5" height="7" rx="0.6" fill="#8f643c" />
+        <rect x="17.5" y="4.5" width="4.5" height="7" rx="0.6" fill="#8f643c" />
+      </svg>
+    );
+  }
+  if (id === 'fortress') {
+    return (
+      <svg width="28" height="16" viewBox="0 0 28 16" className="shrink-0 rounded-[2px] border border-[#231f20]/25" aria-hidden="true">
+        <rect width="28" height="16" fill="#e6d3b2" />
+        <rect x="2" y="6.2" width="5.5" height="3.2" fill="#5a3b22" />
+        <rect x="10.8" y="6.2" width="6.4" height="3.2" fill="#5a3b22" />
+        <rect x="20.5" y="6.2" width="5.5" height="3.2" fill="#5a3b22" />
+      </svg>
+    );
+  }
+  if (id === 'wuchao_night') {
+    return (
+      <svg width="28" height="16" viewBox="0 0 28 16" className="shrink-0 rounded-[2px] border border-[#231f20]/40" aria-hidden="true">
+        <rect width="28" height="16" fill="#2c3245" />
+        <circle cx="8" cy="5.5" r="2.2" fill="#f4a236" />
+        <circle cx="20" cy="5.5" r="2.2" fill="#d94826" />
+        <circle cx="14" cy="10.5" r="1.8" fill="#ffe08a" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="28" height="16" viewBox="0 0 28 16" className="shrink-0 rounded-[2px] border border-[#231f20]/25" aria-hidden="true">
+      <rect width="28" height="16" fill="#efe4cd" />
+      <circle cx="7" cy="8.5" r="3.6" fill="#547a52" opacity="0.8" />
+      <circle cx="21" cy="7.5" r="3.6" fill="#547a52" opacity="0.8" />
     </svg>
   );
 }

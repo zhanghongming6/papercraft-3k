@@ -126,6 +126,7 @@ export interface BattleActions {
   holdPosition: () => void;
   applyDeployPreset: (preset: DeployPresetId) => void;
   rotateSelected: (deltaRad: number) => void;
+  switchBattleTheme: (theme: BattleThemeId) => void;
   orderAllAttack: () => void;
   focusSquad: (id: number) => void;
   castGeneralSkill: () => void;
@@ -325,6 +326,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
     holdPosition: noop,
     applyDeployPreset: noop,
     rotateSelected: noop,
+    switchBattleTheme: noop,
     orderAllAttack: noop,
     focusSquad: noop,
     castGeneralSkill: noop,

@@ -87,6 +87,51 @@ export function Minimap({ worldRef, sceneManagerRef }: MinimapProps) {
         ctx.stroke();
       }
 
+      // Interactive terrain overlay: river band, bridges, ambush forests, walls, braziers
+      const ter = world.terrain;
+      if (ter.water) {
+        const y0 = worldToMap(ter.water.zMin);
+        const y1 = worldToMap(ter.water.zMax);
+        ctx.fillStyle = 'rgba(92, 146, 162, 0.72)';
+        ctx.fillRect(0, y0, SIZE, y1 - y0);
+        ctx.fillStyle = '#8f643c';
+        for (let b = 0; b < ter.water.bridges.length; b++) {
+          const br = ter.water.bridges[b];
+          const x0 = worldToMap(br.x - br.halfW);
+          const x1 = worldToMap(br.x + br.halfW);
+          ctx.fillRect(x0, y0 - 1, x1 - x0, y1 - y0 + 2);
+        }
+      }
+      if (ter.forests.length > 0) {
+        ctx.fillStyle = 'rgba(68, 108, 66, 0.42)';
+        for (let f = 0; f < ter.forests.length; f++) {
+          const fr = ter.forests[f];
+          ctx.beginPath();
+          ctx.arc(worldToMap(fr.x), worldToMap(fr.z), (fr.radius / WORLD_SPAN) * SIZE, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (ter.walls.length > 0) {
+        ctx.fillStyle = '#5a3b22';
+        for (let w = 0; w < ter.walls.length; w++) {
+          const wl = ter.walls[w];
+          ctx.fillRect(
+            worldToMap(wl.xMin),
+            worldToMap(wl.zMin),
+            worldToMap(wl.xMax) - worldToMap(wl.xMin),
+            Math.max(3, worldToMap(wl.zMax) - worldToMap(wl.zMin))
+          );
+        }
+      }
+      if (ter.braziers.length > 0) {
+        ctx.fillStyle = '#f4a236';
+        for (let br = 0; br < ter.braziers.length; br++) {
+          ctx.beginPath();
+          ctx.arc(worldToMap(ter.braziers[br].x), worldToMap(ter.braziers[br].z), 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
       // Squad markers
       const blinkOn = Math.floor(performance.now() / 220) % 2 === 0;
       for (let i = 0; i < world.squads.length; i++) {

@@ -7,11 +7,18 @@ import {
   SOLDIER_MARCH,
   SOLDIER_ROUT,
   UNIT_ARCHER,
+  UNIT_CAVALRY,
   getUnitConfig,
   type Faction,
   type FormationType,
   type UnitType,
 } from '../data/units';
+import {
+  isInForest,
+  isInShallowWater,
+  pushOutOfWalls,
+  type BattleTerrainLayout,
+} from './BattleTerrain';
 import type { SoldierStore } from './SoldierStore';
 import type { SpatialGrid } from './SpatialGrid';
 
@@ -71,6 +78,7 @@ const scratchOrder: number[] = [];
 const scratchProj: number[] = [];
 const scratchWidths: number[] = [];
 const scratchOffsets: number[] = [];
+const scratchWallOut: [number, number] = [0, 0];
 
 function wrapAngle(a: number): number {
   while (a > Math.PI) a -= Math.PI * 2;
@@ -520,7 +528,8 @@ export function updateMovement(
   store: SoldierStore,
   grid: SpatialGrid,
   isFighting: boolean,
-  duelRing?: { active: boolean; x: number; z: number; blueSoldier: number; redSoldier: number }
+  duelRing?: { active: boolean; x: number; z: number; blueSoldier: number; redSoldier: number },
+  terrain?: BattleTerrainLayout
 ): void {
   const active = store.activeCount;
   const xArr = store.x;
@@ -625,7 +634,14 @@ export function updateMovement(
     const sq = squads[squadIdArr[i]];
     const formCfg = FORMATION_CONFIGS[sq.formation];
     const speedMult = (sq.isRouting ? 1.1 : formCfg.speedMult) * sq.buffSpeedMult;
-    const maxSpd = maxSpeedArr[i] * speedMult;
+    let maxSpd = maxSpeedArr[i] * speedMult;
+    if (terrain) {
+      if (isInShallowWater(terrain, px, pz)) {
+        maxSpd *= 0.62;
+      } else if (sq.unitType === UNIT_CAVALRY && isInForest(terrain, px, pz)) {
+        maxSpd *= 0.8;
+      }
+    }
 
     let desVx = 0;
     let desVz = 0;
@@ -768,6 +784,11 @@ export function updateMovement(
         nxPos = duelRing.x + (ddx / d) * 8.5;
         nzPos = duelRing.z + (ddz / d) * 8.5;
       }
+    }
+
+    if (terrain && pushOutOfWalls(terrain, nxPos, nzPos, ri, scratchWallOut)) {
+      nxPos = scratchWallOut[0];
+      nzPos = scratchWallOut[1];
     }
 
     if (nxPos < -BATTLE_BOUNDS) nxPos = -BATTLE_BOUNDS;

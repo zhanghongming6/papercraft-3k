@@ -18,6 +18,7 @@ import {
   type UnitType,
 } from '../data/units';
 import { BattleAI } from './BattleAI';
+import { getBattleTerrain, type BattleTerrainLayout, type BattleThemeId } from './BattleTerrain';
 import { CombatSystem } from './CombatSystem';
 import { GeneralSystem, type BattleEvent, type BattleEventType } from './GeneralSystem';
 import { SoldierStore } from './SoldierStore';
@@ -132,6 +133,8 @@ export class BattleWorld {
   readonly selectedSquadIds = new Set<number>();
 
   armyScale: ArmyScale = 1;
+  theme: BattleThemeId = 'plains';
+  terrain: BattleTerrainLayout = getBattleTerrain('plains');
   phase: BattlePhase = 'deploy';
   paused = false;
   timeScale: 1 | 2 = 1;
@@ -166,6 +169,11 @@ export class BattleWorld {
 
   setArmyScale(scale: ArmyScale): void {
     this.armyScale = scale;
+  }
+
+  setTheme(theme: BattleThemeId): void {
+    this.theme = theme;
+    this.terrain = getBattleTerrain(theme);
   }
 
   drainEvents(cb: (ev: BattleEvent) => void): void {
@@ -637,7 +645,8 @@ export class BattleWorld {
         this.store,
         this.grid,
         true,
-        this.generalSystem.duelRing
+        this.generalSystem.duelRing,
+        this.terrain
       );
       this.combat.update(
         FIXED_DT,
@@ -646,7 +655,8 @@ export class BattleWorld {
         this.grid,
         getTerrainHeight,
         this.emitEvent,
-        this.generalSystem.duelRing
+        this.generalSystem.duelRing,
+        this.terrain
       );
       this.generalSystem.update(FIXED_DT, this.squads, this.store, this.emitEvent);
       this.accumulator -= FIXED_DT;

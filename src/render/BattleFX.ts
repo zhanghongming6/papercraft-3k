@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getTerrainHeight, type BattleWorld } from '../core/battle/BattleWorld';
+import { isInForest, isInShallowWater } from '../core/battle/BattleTerrain';
 import type { BattleEvent } from '../core/battle/GeneralSystem';
 import { FACTION_CAO, UNIT_CAVALRY } from '../core/data/units';
 
@@ -298,18 +299,48 @@ export class BattleFX {
             const px = sq.centerX + (this.rand() * 2 - 1) * spread;
             const pz = sq.centerZ + (this.rand() * 2 - 1) * 1.4;
             const py = getTerrainHeight(px, pz) + 0.35;
-            this.spawnParticle(
-              px,
-              py,
-              pz,
-              (this.rand() * 2 - 1) * 1.0,
-              0.7 + this.rand() * 1.1,
-              (this.rand() * 2 - 1) * 1.0,
-              0.65 + this.rand() * 0.45,
-              sq.unitType === UNIT_CAVALRY ? 0.72 + this.rand() * 0.35 : 0.48 + this.rand() * 0.25,
-              -0.4,
-              sq.unitType === UNIT_CAVALRY ? 0xdecbb0 : 0xebe0cc
-            );
+            const inWater = isInShallowWater(world.terrain, sq.centerX, sq.centerZ);
+            const inForest = !inWater && isInForest(world.terrain, sq.centerX, sq.centerZ);
+            if (inWater) {
+              this.spawnParticle(
+                px,
+                py,
+                pz,
+                (this.rand() * 2 - 1) * 2.2,
+                2.0 + this.rand() * 2.2,
+                (this.rand() * 2 - 1) * 2.2,
+                0.45 + this.rand() * 0.25,
+                0.42 + this.rand() * 0.24,
+                7.5,
+                this.rand() > 0.4 ? 0xe6f4f7 : 0x8ec5d6
+              );
+            } else if (inForest) {
+              this.spawnParticle(
+                px,
+                py + 1.4,
+                pz,
+                (this.rand() * 2 - 1) * 1.4,
+                0.6 + this.rand() * 0.9,
+                (this.rand() * 2 - 1) * 1.4,
+                0.9 + this.rand() * 0.4,
+                0.36 + this.rand() * 0.18,
+                1.2,
+                this.rand() > 0.5 ? 0x5c8559 : 0x7ea676
+              );
+            } else {
+              this.spawnParticle(
+                px,
+                py,
+                pz,
+                (this.rand() * 2 - 1) * 1.0,
+                0.7 + this.rand() * 1.1,
+                (this.rand() * 2 - 1) * 1.0,
+                0.65 + this.rand() * 0.45,
+                sq.unitType === UNIT_CAVALRY ? 0.72 + this.rand() * 0.35 : 0.48 + this.rand() * 0.25,
+                -0.4,
+                sq.unitType === UNIT_CAVALRY ? 0xdecbb0 : 0xebe0cc
+              );
+            }
             if (sq.unitType === UNIT_CAVALRY) {
               this.spawnParticle(
                 px + (this.rand() * 2 - 1) * 0.8,
@@ -381,6 +412,22 @@ export class BattleFX {
             0.34 + this.rand() * 0.24,
             -1.2,
             this.rand() > 0.45 ? 0xf4a236 : 0xd94826
+          );
+        }
+        const braziers = world.terrain.braziers;
+        for (let i = 0; i < braziers.length; i++) {
+          const b = braziers[i];
+          this.spawnParticle(
+            b.x + (this.rand() * 2 - 1) * 1.1,
+            getTerrainHeight(b.x, b.z) + 2.8,
+            b.z + (this.rand() * 2 - 1) * 1.1,
+            (this.rand() * 2 - 1) * 0.9,
+            3.2 + this.rand() * 3.0,
+            (this.rand() * 2 - 1) * 0.9,
+            0.85 + this.rand() * 0.45,
+            0.3 + this.rand() * 0.2,
+            -1.0,
+            this.rand() > 0.4 ? 0xffcb5c : 0xd94826
           );
         }
       }

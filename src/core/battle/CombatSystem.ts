@@ -13,6 +13,7 @@ import {
   getUnitConfig,
   type UnitType,
 } from '../data/units';
+import { isInForest, isInShallowWater, type BattleTerrainLayout } from './BattleTerrain';
 import type { EventEmitter } from './GeneralSystem';
 import type { SoldierStore } from './SoldierStore';
 import type { SpatialGrid } from './SpatialGrid';
@@ -141,7 +142,8 @@ export class CombatSystem {
     grid: SpatialGrid,
     getTerrainHeight: (x: number, z: number) => number,
     emit?: EventEmitter,
-    duelRing?: { active: boolean; blueSoldier: number; redSoldier: number }
+    duelRing?: { active: boolean; blueSoldier: number; redSoldier: number },
+    terrain?: BattleTerrainLayout
   ): void {
     const squadCount = squads.length;
     for (let s = 0; s < squadCount; s++) {
@@ -150,9 +152,9 @@ export class CombatSystem {
       this.rearHits[s] = 0;
     }
 
-    this.updateMeleeAndCharge(dt, squads, store, grid, getTerrainHeight, emit, duelRing);
+    this.updateMeleeAndCharge(dt, squads, store, grid, getTerrainHeight, emit, duelRing, terrain);
     this.updateRangedFiring(squads, store, getTerrainHeight, emit);
-    this.updateArrows(dt, squads, store, grid, getTerrainHeight, emit, duelRing);
+    this.updateArrows(dt, squads, store, grid, getTerrainHeight, emit, duelRing, terrain);
 
     this.moraleTimer += dt;
     if (this.moraleTimer >= 1.0) {
@@ -168,7 +170,8 @@ export class CombatSystem {
     grid: SpatialGrid,
     getTerrainHeight: (x: number, z: number) => number,
     emit?: EventEmitter,
-    duelRing?: { active: boolean; blueSoldier: number; redSoldier: number }
+    duelRing?: { active: boolean; blueSoldier: number; redSoldier: number },
+    terrain?: BattleTerrainLayout
   ): void {
     const active = store.activeCount;
     const xArr = store.x;
@@ -304,7 +307,8 @@ export class CombatSystem {
         // Lock in cavalry charge momentum upon first collision.
         if (myType === UNIT_CAVALRY && (isCharging || chargeTimerArr[i] <= 0) && atkSpeed > atkCfg.speed * 0.55) {
           const ratio = Math.min(1.2, atkSpeed / atkCfg.speed);
-          const effCharge = atkCfg.charge * ratio * ratio * atkForm.chargeMult;
+          const waterChargePenalty = terrain && isInShallowWater(terrain, px, pz) ? 0.55 : 1.0;
+          const effCharge = atkCfg.charge * ratio * ratio * atkForm.chargeMult * waterChargePenalty;
           if (effCharge > chargeBonusArr[i]) {
             chargeBonusArr[i] = effCharge;
             chargeTimerArr[i] = 4.0;
@@ -500,7 +504,8 @@ export class CombatSystem {
     grid: SpatialGrid,
     getTerrainHeight: (x: number, z: number) => number,
     emit?: EventEmitter,
-    duelRing?: { active: boolean; blueSoldier: number; redSoldier: number }
+    duelRing?: { active: boolean; blueSoldier: number; redSoldier: number },
+    terrain?: BattleTerrainLayout
   ): void {
     const arrows = this.arrows;
     const activeArr = arrows.active;
@@ -611,7 +616,9 @@ export class CombatSystem {
             const armorEff = defCfg.armor * defForm.armorMult * defSq.buffArmorMult;
             const dr = armorEff / (armorEff + 100);
             const hRatio = sy - 1.25 - getTerrainHeight(ex, ez) > 1.0 ? 1.15 : 1.0;
-            const dmg = Math.max(2, arrows.damage[i] * (1 - dr) * hRatio);
+            const forestCover =
+              terrain && isInForest(terrain, store.x[victim], store.z[victim]) ? 0.65 : 1.0;
+            const dmg = Math.max(2, arrows.damage[i] * (1 - dr) * hRatio * forestCover);
             store.hp[victim] -= dmg;
             if (store.hp[victim] <= 0) {
               store.state[victim] = SOLDIER_DEAD;
