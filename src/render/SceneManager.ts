@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getTerrainHeight } from '../core/battle/BattleWorld';
 import { getBattleTerrain, type BattleThemeId } from '../core/battle/BattleTerrain';
+import { getScenarioConfig, type ScenarioId } from '../core/data/scenarios';
 import {
   PAPER_PALETTE,
   createInkWaterMaterial,
@@ -29,11 +30,12 @@ export const BATTLE_THEME_LABELS: Record<BattleThemeId, string> = {
   fortress: '要塞高台',
 };
 
-export function getBattleThemeForNode(nodeId?: number): BattleThemeId {
-  if (nodeId === 8) return 'wuchao_night';
-  if (nodeId === 4 || nodeId === 5 || nodeId === 6 || nodeId === 13 || nodeId === 17) return 'river_ford';
-  if (nodeId === 1 || nodeId === 2 || nodeId === 10 || nodeId === 14 || nodeId === 15) return 'fortress';
-  return 'plains';
+export function getBattleThemeForNode(
+  nodeId?: number,
+  scenarioId: ScenarioId = 'guandu'
+): BattleThemeId {
+  if (nodeId === undefined) return 'plains';
+  return getScenarioConfig(scenarioId).nodeThemes[nodeId] ?? 'plains';
 }
 
 export interface CameraInputState {
@@ -54,6 +56,39 @@ function seededRand(seed: number): () => number {
     s = (s * 1664525 + 1013904223) >>> 0;
     return s / 4294967296;
   };
+}
+
+function mergeStaticGeometries(geometries: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const nonIndexed = geometries.map((g) => (g.index ? g.toNonIndexed() : g));
+  let totalVerts = 0;
+  for (let i = 0; i < nonIndexed.length; i++) {
+    totalVerts += nonIndexed[i].attributes.position.count;
+  }
+
+  const pos = new Float32Array(totalVerts * 3);
+  const norm = new Float32Array(totalVerts * 3);
+  const uv = new Float32Array(totalVerts * 2);
+  let offset = 0;
+
+  for (let i = 0; i < nonIndexed.length; i++) {
+    const g = nonIndexed[i];
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const count = g.attributes.position.count;
+    pos.set(g.attributes.position.array as Float32Array, offset * 3);
+    norm.set(g.attributes.normal.array as Float32Array, offset * 3);
+    if (g.attributes.uv) {
+      uv.set(g.attributes.uv.array as Float32Array, offset * 2);
+    }
+    offset += count;
+    if (g !== geometries[i]) g.dispose();
+    geometries[i].dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return merged;
 }
 
 function buildCrossCardGeometry(w: number, h: number): THREE.BufferGeometry {
@@ -536,7 +571,9 @@ export class SceneManager {
   private readonly themeGroundTextures = new Map<BattleThemeId, THREE.CanvasTexture>();
   private readonly themePropGroups = new Map<BattleThemeId, THREE.Group>();
   private readonly uWaterTime = { value: 0 };
-  private readonly brazierFlames: THREE.Mesh[] = [];
+  private brazierFlameMesh: THREE.InstancedMesh | null = null;
+  private brazierSpots: { x: number; z: number }[] = [];
+  private readonly brazierDummy = new THREE.Object3D();
   private pineMat: THREE.Material | null = null;
   private pineDepthMat: THREE.Material | null = null;
   private pineGeo: THREE.BufferGeometry | null = null;
@@ -940,10 +977,8 @@ export class SceneManager {
       existing = new THREE.Group();
       const layout = getBattleTerrain(theme);
 
-      // Ambush forest groves (1 ground-circle decal batch + 1 instanced pine batch)
+      // Ambush forest groves (1 merged ground-circle decal mesh + 1 instanced pine batch)
       if (layout.forests.length > 0 && this.pineGeo && this.pineMat) {
-        const ringGeo = new THREE.CircleGeometry(1, 24);
-        ringGeo.rotateX(-Math.PI / 2);
         const ringMat = new THREE.MeshBasicMaterial({
           color: theme === 'wuchao_night' ? 0x2f4732 : 0x4f734e,
           transparent: true,
@@ -951,14 +986,13 @@ export class SceneManager {
           depthWrite: false,
         });
         const rand = seededRand(theme === 'plains' ? 3011 : theme === 'river_ford' ? 3022 : 3033);
+        const decalGeos: THREE.BufferGeometry[] = [];
         const treeSpots: { x: number; z: number; scale: number; rot: number }[] = [];
         for (const f of layout.forests) {
-          const decal = new THREE.Mesh(ringGeo, ringMat);
-          decal.position.set(f.x, 0.05, f.z);
-          decal.scale.setScalar(f.radius);
-          decal.matrixAutoUpdate = false;
-          decal.updateMatrix();
-          existing.add(decal);
+          const g = new THREE.CircleGeometry(f.radius, 24);
+          g.rotateX(-Math.PI / 2);
+          g.translate(f.x, 0.05, f.z);
+          decalGeos.push(g);
 
           const count = Math.round(f.radius * 0.9);
           for (let i = 0; i < count; i++) {
@@ -972,6 +1006,11 @@ export class SceneManager {
             });
           }
         }
+        const decals = new THREE.Mesh(mergeStaticGeometries(decalGeos), ringMat);
+        decals.matrixAutoUpdate = false;
+        decals.updateMatrix();
+        existing.add(decals);
+
         const grove = new THREE.InstancedMesh(this.pineGeo, this.pineMat, treeSpots.length);
         grove.customDepthMaterial = this.pineDepthMat ?? undefined;
         grove.castShadow = true;
@@ -991,7 +1030,7 @@ export class SceneManager {
         existing.add(grove);
       }
 
-      // River ford: flowing ink-wash water ribbon + 2 wooden papercraft bridges
+      // River ford: flowing ink-wash water ribbon + batched wooden bridge decks & railings (2 DC)
       if (layout.water) {
         const wDepth = layout.water.zMax - layout.water.zMin;
         const waterGeo = new THREE.PlaneGeometry(240, wDepth);
@@ -1006,85 +1045,109 @@ export class SceneManager {
 
         const deckMat = paperMaterial({ color: '#a87d52' });
         const railMat = paperMaterial({ color: '#5e3e24' });
+        const deckGeos: THREE.BufferGeometry[] = [];
+        const railGeos: THREE.BufferGeometry[] = [];
         for (const b of layout.water.bridges) {
           const bw = b.halfW * 2;
-          const deck = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.28, wDepth + 2.4), deckMat);
-          deck.position.set(b.x, 0.14, 0);
-          deck.castShadow = true;
-          deck.receiveShadow = true;
-          deck.matrixAutoUpdate = false;
-          deck.updateMatrix();
-          existing.add(deck);
+          const dGeo = new THREE.BoxGeometry(bw, 0.28, wDepth + 2.4);
+          dGeo.translate(b.x, 0.14, 0);
+          deckGeos.push(dGeo);
 
           for (const side of [-1, 1]) {
-            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.85, wDepth + 2.4), railMat);
-            rail.position.set(b.x + side * (b.halfW - 0.25), 0.55, 0);
-            rail.castShadow = true;
-            rail.matrixAutoUpdate = false;
-            rail.updateMatrix();
-            existing.add(rail);
+            const rGeo = new THREE.BoxGeometry(0.42, 0.85, wDepth + 2.4);
+            rGeo.translate(b.x + side * (b.halfW - 0.25), 0.55, 0);
+            railGeos.push(rGeo);
           }
         }
+        const deckMesh = new THREE.Mesh(mergeStaticGeometries(deckGeos), deckMat);
+        deckMesh.castShadow = true;
+        deckMesh.receiveShadow = true;
+        deckMesh.matrixAutoUpdate = false;
+        deckMesh.updateMatrix();
+        existing.add(deckMesh);
+
+        const railMesh = new THREE.Mesh(mergeStaticGeometries(railGeos), railMat);
+        railMesh.castShadow = true;
+        railMesh.matrixAutoUpdate = false;
+        railMesh.updateMatrix();
+        existing.add(railMesh);
       }
 
-      // Fortress: 3 folded wooden palisade ramparts leaving wide gates
+      // Fortress: batched folded wooden palisade ramparts leaving wide gates (2 DC)
       if (layout.walls.length > 0) {
         const wallMat = paperMaterial({ color: '#7c5636' });
         const capMat = paperMaterial({ color: '#4a311e' });
+        const bodyGeos: THREE.BufferGeometry[] = [];
+        const capGeos: THREE.BufferGeometry[] = [];
         for (const w of layout.walls) {
           const ww = w.xMax - w.xMin;
           const wd = w.zMax - w.zMin;
           const cx = (w.xMin + w.xMax) * 0.5;
           const cz = (w.zMin + w.zMax) * 0.5;
-          const body = new THREE.Mesh(new THREE.BoxGeometry(ww, 3.2, wd), wallMat);
-          body.position.set(cx, 1.6, cz);
-          body.castShadow = true;
-          body.receiveShadow = true;
-          body.matrixAutoUpdate = false;
-          body.updateMatrix();
-          existing.add(body);
 
-          const top = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.5, 0.48, wd + 0.5), capMat);
-          top.position.set(cx, 3.32, cz);
-          top.castShadow = true;
-          top.matrixAutoUpdate = false;
-          top.updateMatrix();
-          existing.add(top);
+          const bGeo = new THREE.BoxGeometry(ww, 3.2, wd);
+          bGeo.translate(cx, 1.6, cz);
+          bodyGeos.push(bGeo);
 
-          // Gatepost piers
+          const tGeo = new THREE.BoxGeometry(ww + 0.5, 0.48, wd + 0.5);
+          tGeo.translate(cx, 3.32, cz);
+          capGeos.push(tGeo);
+
           for (const ex of [w.xMin + 0.8, w.xMax - 0.8]) {
-            const post = new THREE.Mesh(new THREE.BoxGeometry(1.6, 4.4, wd + 1.0), capMat);
-            post.position.set(ex, 2.2, cz);
-            post.castShadow = true;
-            post.matrixAutoUpdate = false;
-            post.updateMatrix();
-            existing.add(post);
+            const pGeo = new THREE.BoxGeometry(1.6, 4.4, wd + 1.0);
+            pGeo.translate(ex, 2.2, cz);
+            capGeos.push(pGeo);
           }
         }
+        const wallBody = new THREE.Mesh(mergeStaticGeometries(bodyGeos), wallMat);
+        wallBody.castShadow = true;
+        wallBody.receiveShadow = true;
+        wallBody.matrixAutoUpdate = false;
+        wallBody.updateMatrix();
+        existing.add(wallBody);
+
+        const wallCaps = new THREE.Mesh(mergeStaticGeometries(capGeos), capMat);
+        wallCaps.castShadow = true;
+        wallCaps.matrixAutoUpdate = false;
+        wallCaps.updateMatrix();
+        existing.add(wallCaps);
       }
 
-      // Wuchao night raid: 4 glowing grain-stack braziers with animated flames
+      // Wuchao night raid: 1 merged base mesh + 1 instanced animated flame batch (2 DC)
       if (layout.braziers.length > 0) {
         const baseMat = paperMaterial({ color: '#5c3c22' });
-        const flameMatHot = new THREE.MeshBasicMaterial({ color: 0xf4a236 });
-        const flameMatRed = new THREE.MeshBasicMaterial({ color: 0xd94826 });
+        const baseGeos: THREE.BufferGeometry[] = [];
+        this.brazierSpots = layout.braziers.map((br) => ({ x: br.x, z: br.z }));
         for (let i = 0; i < layout.braziers.length; i++) {
           const br = layout.braziers[i];
-          const stack = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.6, 1.4, 8), baseMat);
-          stack.position.set(br.x, 0.7, br.z);
-          stack.castShadow = true;
-          stack.matrixAutoUpdate = false;
-          stack.updateMatrix();
-          existing.add(stack);
-
-          const cone = new THREE.Mesh(
-            new THREE.ConeGeometry(1.25, 3.8, 5),
-            i % 2 === 0 ? flameMatHot : flameMatRed
-          );
-          cone.position.set(br.x, 2.8, br.z);
-          existing.add(cone);
-          this.brazierFlames.push(cone);
+          const sGeo = new THREE.CylinderGeometry(1.3, 1.6, 1.4, 8);
+          sGeo.translate(br.x, 0.7, br.z);
+          baseGeos.push(sGeo);
         }
+        const basesMesh = new THREE.Mesh(mergeStaticGeometries(baseGeos), baseMat);
+        basesMesh.castShadow = true;
+        basesMesh.matrixAutoUpdate = false;
+        basesMesh.updateMatrix();
+        existing.add(basesMesh);
+
+        const flameGeo = new THREE.ConeGeometry(1.25, 3.8, 5);
+        const flameMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const flames = new THREE.InstancedMesh(flameGeo, flameMat, layout.braziers.length);
+        const hotCol = new THREE.Color(0xf4a236);
+        const redCol = new THREE.Color(0xd94826);
+        for (let i = 0; i < layout.braziers.length; i++) {
+          const br = layout.braziers[i];
+          this.brazierDummy.position.set(br.x, 2.8, br.z);
+          this.brazierDummy.rotation.set(0, i * 0.7, 0);
+          this.brazierDummy.scale.set(1, 1, 1);
+          this.brazierDummy.updateMatrix();
+          flames.setMatrixAt(i, this.brazierDummy.matrix);
+          flames.setColorAt(i, i % 2 === 0 ? hotCol : redCol);
+        }
+        flames.instanceMatrix.needsUpdate = true;
+        if (flames.instanceColor) flames.instanceColor.needsUpdate = true;
+        existing.add(flames);
+        this.brazierFlameMesh = flames;
       }
 
       this.themePropGroups.set(theme, existing);
@@ -1183,10 +1246,17 @@ export class SceneManager {
 
   render(time = 0): void {
     this.uWaterTime.value = time;
-    if (this.currentTheme === 'wuchao_night' && this.brazierFlames.length > 0) {
-      for (let i = 0; i < this.brazierFlames.length; i++) {
-        this.brazierFlames[i].scale.y = 0.78 + Math.sin(time * 9.5 + i * 1.9) * 0.3;
+    if (this.currentTheme === 'wuchao_night' && this.brazierFlameMesh && this.brazierSpots.length > 0) {
+      for (let i = 0; i < this.brazierSpots.length; i++) {
+        const br = this.brazierSpots[i];
+        const sy = 0.78 + Math.sin(time * 9.5 + i * 1.9) * 0.3;
+        this.brazierDummy.position.set(br.x, 2.8, br.z);
+        this.brazierDummy.rotation.set(0, i * 0.7, 0);
+        this.brazierDummy.scale.set(1, sy, 1);
+        this.brazierDummy.updateMatrix();
+        this.brazierFlameMesh.setMatrixAt(i, this.brazierDummy.matrix);
       }
+      this.brazierFlameMesh.instanceMatrix.needsUpdate = true;
     }
     this.post.render(time);
   }
@@ -1224,7 +1294,8 @@ export class SceneManager {
       this.scene.remove(grp);
     });
     this.themePropGroups.clear();
-    this.brazierFlames.length = 0;
+    this.brazierFlameMesh = null;
+    this.brazierSpots = [];
     this.paperMaps.colorMap.dispose();
     this.paperMaps.normalMap.dispose();
     this.paperMaps.contactShadowMap.dispose();

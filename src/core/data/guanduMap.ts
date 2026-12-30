@@ -105,7 +105,7 @@ export const STRATAGEM_CONFIGS: Record<StratagemId, StratagemConfig> = {
     costGold: 140,
     costGrain: 40,
     targetScope: 'enemy_node',
-    desc: '削袁军120粮，目标城2回士气-15并烧损守军15%',
+    desc: '削敌军120粮，目标城2回士气-15并烧损守军15%',
   },
   ambush_seal: {
     id: 'ambush_seal',

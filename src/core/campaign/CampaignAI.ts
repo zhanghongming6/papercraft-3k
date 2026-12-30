@@ -57,8 +57,8 @@ export function runYuanAI(state: CampaignState): {
       ) {
         continue;
       }
-      // Wuchao garrison stays put unless attacked
-      if (leg.id === 'yuan_wuchao' && !state.wuchaoBurned) continue;
+      // Key depot garrison stays put unless burned/attacked
+      if (leg.id === state.scenario.keyGarrisonLegionId && !state.wuchaoBurned) continue;
 
       const curNode = state.getNode(leg.nodeId);
       if (!curNode) continue;
@@ -76,9 +76,9 @@ export function runYuanAI(state: CampaignState): {
         let score = 0;
 
         if (state.wuchaoBurned) {
-          // Defensive contraction toward Ye (10) & Liyang (7)
-          const dBefore = getShortestDistance(curNode.id, 10, state.nodes);
-          const dAfter = getShortestDistance(nbId, 10, state.nodes);
+          // Defensive contraction toward enemy capital
+          const dBefore = getShortestDistance(curNode.id, state.scenario.enemyCapitalId, state.nodes);
+          const dAfter = getShortestDistance(nbId, state.scenario.enemyCapitalId, state.nodes);
           if (dAfter < dBefore && !enemyAtNb) score += 35;
           else score -= 25;
         } else {
@@ -89,7 +89,7 @@ export function runYuanAI(state: CampaignState): {
           } else if (enemyAtNb) {
             const enemyPower = estimateLegionPower(enemyAtNb);
             if (myPower > enemyPower * 1.15) {
-              score += 42 + (nb.id === 2 ? 25 : 0);
+              score += 42 + (nb.id === state.scenario.frontlineNodeId ? 25 : 0);
             } else {
               score -= 55;
             }
@@ -117,7 +117,7 @@ export function runYuanAI(state: CampaignState): {
 
     leg.nodeId = bestTargetId;
     targetNode.owner = 1;
-    state.lastLog = `袁军「${leg.name}」进驻${targetNode.name}`;
+    state.lastLog = `${state.scenario.enemyArmyShort}「${leg.name}」进驻${targetNode.name}`;
   }
   return null;
 }

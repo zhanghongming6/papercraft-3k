@@ -10,6 +10,7 @@ import type {
 } from '../core/campaign/CampaignState';
 import type { CampaignEventModalData } from '../core/campaign/EventSystem';
 import type { NodeBuildingId, StratagemId } from '../core/data/guanduMap';
+import type { ScenarioId } from '../core/data/scenarios';
 import type { FormationType, UnitType } from '../core/data/units';
 import type { BattleThemeId, PerformanceMode, ShadowQuality } from '../render/SceneManager';
 
@@ -79,6 +80,7 @@ export interface PlayerLegionSummary {
 }
 
 export interface CampaignSnapshot {
+  scenarioId: ScenarioId;
   turn: number;
   gold: number;
   grain: number;
@@ -102,6 +104,7 @@ export interface CampaignSnapshot {
 }
 
 export interface CampaignActions {
+  switchScenario: (id: ScenarioId) => void;
   selectLegion: (legionId: string) => void;
   orderMoveOrAttack: (legionId: string, targetNodeId: number, useForcedMarch?: boolean) => void;
   toggleForcedMarch: () => void;
@@ -291,6 +294,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   duelBanner: null,
   report: null,
   campaign: {
+    scenarioId: 'guandu',
     turn: 1,
     gold: 600,
     grain: 400,
@@ -336,6 +340,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
     applySettings: noop,
   },
   campaignActions: {
+    switchScenario: noop,
     selectLegion: noop,
     orderMoveOrAttack: noop,
     toggleForcedMarch: noop,

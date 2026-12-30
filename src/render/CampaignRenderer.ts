@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CampaignState, MapNodeState } from '../core/campaign/CampaignState';
-import { BUILDING_CONFIGS, GUANDU_NODES, type NodeBuildingId } from '../core/data/guanduMap';
+import { BUILDING_CONFIGS, type NodeBuildingId } from '../core/data/guanduMap';
+import { SCENARIOS, getScenarioConfig, type ScenarioConfig, type ScenarioId } from '../core/data/scenarios';
 import {
   PAPER_PALETTE,
   createInkWaterMaterial,
@@ -150,7 +151,10 @@ function makeNameSprite(name: string, tag: string, ownerColor: string): THREE.Sp
  * Paint a continuous 2048x1728 illustrated Guandu Xuan-paper ground map.
  * No book or table border visible in frame (xikhar/papercraft look.md).
  */
-function paintCampaignMapTexture(paperMaps: PaperTextureSet): THREE.CanvasTexture {
+function paintCampaignMapTexture(
+  paperMaps: PaperTextureSet,
+  sealText: string
+): THREE.CanvasTexture {
   const w = 1536;
   const h = 1280;
   const mapW = 240;
@@ -278,7 +282,7 @@ function paintCampaignMapTexture(paperMaps: PaperTextureSet): THREE.CanvasTextur
   g.font = 'bold 26px "Noto Serif SC", serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText('官渡', sx, sy);
+  g.fillText(sealText, sx, sy);
   g.restore();
 
   const tex = new THREE.CanvasTexture(c);
@@ -582,7 +586,12 @@ export class CampaignRenderer {
   private readonly nodeVisuals = new Map<number, NodeVisual>();
   private readonly legionVisuals = new Map<string, LegionVisual>();
   private readonly roadVisuals: RoadVisual[] = [];
-  private readonly hinges: HingeHandle[] = [];
+  private readonly envHinges: HingeHandle[] = [];
+  private readonly scenarioHinges: HingeHandle[] = [];
+  private readonly scenarioGroundTextures = new Map<ScenarioId, THREE.CanvasTexture>();
+  private readonly groundMat: THREE.MeshLambertMaterial;
+  private builtScenarioId: ScenarioId | null = null;
+  private scenarioPopTimer = 3.0;
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
@@ -643,16 +652,17 @@ export class CampaignRenderer {
       distance: 112,
     });
 
-    // Continuous illustrated Xuan-paper Guandu map ground (no book/table border)
-    const mapTex = paintCampaignMapTexture(paperMaps);
-    const groundMat = paperMaterial({
+    // Continuous illustrated Xuan-paper ground map (no book/table border in frame per look.md)
+    const mapTex = paintCampaignMapTexture(paperMaps, SCENARIOS.guandu.sealText);
+    this.scenarioGroundTextures.set('guandu', mapTex);
+    this.groundMat = paperMaterial({
       map: mapTex,
       normalMap: paperMaps.normalMap,
       normalScale: 0.45,
-    });
+    }) as THREE.MeshLambertMaterial;
     const groundGeo = new THREE.PlaneGeometry(240, 200);
     groundGeo.rotateX(-Math.PI / 2);
-    const ground = new THREE.Mesh(groundGeo, groundMat);
+    const ground = new THREE.Mesh(groundGeo, this.groundMat);
     ground.receiveShadow = true;
     ground.matrixAutoUpdate = false;
     ground.updateMatrix();
@@ -734,7 +744,7 @@ export class CampaignRenderer {
       size: 0.6,
     });
     hnd.set(1, 0.35 + t * 0.4);
-    this.hinges.push(hnd);
+    this.envHinges.push(hnd);
     this.scene.add(hnd.group);
   }
 
@@ -788,7 +798,7 @@ export class CampaignRenderer {
         size: 0.9,
       });
       hnd.set(1, 0.15 + dist * 0.012 + (idx % 3) * 0.04);
-      this.hinges.push(hnd);
+      this.envHinges.push(hnd);
       this.scene.add(hnd.group);
     });
   }
@@ -807,14 +817,15 @@ export class CampaignRenderer {
     );
 
     const rand = seededRand(99202);
+    const allNodes = [...SCENARIOS.guandu.nodes, ...SCENARIOS.chibi.nodes];
     let placed = 0;
-    for (let i = 0; i < 640 && placed < 64; i++) {
+    for (let i = 0; i < 720 && placed < 64; i++) {
       const x = (rand() * 2 - 1) * 54;
       const z = (rand() * 2 - 1) * 44;
       if (getRiverDist(x, z) < 6.0) continue;
       let tooClose = false;
-      for (let n = 0; n < GUANDU_NODES.length; n++) {
-        if (Math.hypot(x - GUANDU_NODES[n].x, z - GUANDU_NODES[n].z) < 7.6) {
+      for (let n = 0; n < allNodes.length; n++) {
+        if (Math.hypot(x - allNodes[n].x, z - allNodes[n].z) < 7.2) {
           tooClose = true;
           break;
         }
@@ -831,13 +842,16 @@ export class CampaignRenderer {
         size: 0.45,
       });
       hnd.set(1, 0.25 + dist * 0.011);
-      this.hinges.push(hnd);
+      this.envHinges.push(hnd);
       this.scene.add(hnd.group);
       placed++;
     }
   }
 
-  private buildCityStructure(node: MapNodeState): {
+  private buildCityStructure(
+    node: MapNodeState,
+    scenario: ScenarioConfig
+  ): {
     group: THREE.Group;
     bannerMat: THREE.MeshLambertMaterial;
   } {
@@ -942,7 +956,7 @@ export class CampaignRenderer {
         group.add(barn);
       }
     } else {
-      const isFort = node.id === 2 || node.id === 7 || node.id === 14 || node.id === 15;
+      const isFort = scenario.fortNodeIds.includes(node.id);
       const keep = boxFold({
         w: isFort ? 3.8 : 3.2,
         d: isFort ? 3.4 : 2.8,
@@ -991,7 +1005,7 @@ export class CampaignRenderer {
         group.add(palisade);
       }
 
-      if (node.id === 4 || node.id === 5 || node.id === 6 || node.id === 13 || node.id === 17) {
+      if (scenario.pierNodeIds.includes(node.id)) {
         const pier = platform({
           w: 2.2,
           d: 2.0,
@@ -1113,8 +1127,59 @@ export class CampaignRenderer {
     return g;
   }
 
+  private disposeSubtree(root: THREE.Object3D): void {
+    root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          const mm = m as THREE.MeshLambertMaterial;
+          if (
+            mm.map &&
+            mm.map !== this.paperMaps.contactShadowMap &&
+            mm.map !== this.paperMaps.colorMap
+          ) {
+            mm.map.dispose();
+          }
+          m.dispose();
+        });
+      } else if (obj instanceof THREE.Sprite) {
+        obj.material.map?.dispose();
+        obj.material.dispose();
+      }
+    });
+  }
+
+  private clearScenarioObjects(): void {
+    for (let i = 0; i < this.roadVisuals.length; i++) {
+      const r = this.roadVisuals[i];
+      this.scene.remove(r.mesh);
+      r.mesh.geometry.dispose();
+      r.mat.dispose();
+    }
+    this.roadVisuals.length = 0;
+
+    this.nodeVisuals.forEach((vis) => {
+      this.scene.remove(vis.group);
+      this.disposeSubtree(vis.group);
+    });
+    this.nodeVisuals.clear();
+
+    this.legionVisuals.forEach((vis) => {
+      this.scene.remove(vis.group);
+      this.disposeSubtree(vis.group);
+    });
+    this.legionVisuals.clear();
+
+    this.hitMeshes.length = 0;
+    this.legionHitMeshes.length = 0;
+    this.scenarioHinges.length = 0;
+    this.hoveredNodeId = null;
+  }
+
   private buildMapObjects(state: CampaignState): void {
     if (this.nodeVisuals.size > 0) return;
+    const scenario = state.scenario;
 
     const seen = new Set<string>();
     for (const node of state.nodes) {
@@ -1148,7 +1213,7 @@ export class CampaignRenderer {
     ];
 
     for (const node of state.nodes) {
-      const { group: cityGroup, bannerMat } = this.buildCityStructure(node);
+      const { group: cityGroup, bannerMat } = this.buildCityStructure(node, scenario);
       const rootGroup = new THREE.Group();
       rootGroup.position.set(node.x, 0, node.z);
 
@@ -1159,7 +1224,7 @@ export class CampaignRenderer {
         size: 0.65,
       });
       hnd.set(1, 0.08 + dist * 0.01);
-      this.hinges.push(hnd);
+      this.scenarioHinges.push(hnd);
       rootGroup.add(hnd.group);
 
       const ringMat = new THREE.MeshBasicMaterial({
@@ -1444,11 +1509,38 @@ export class CampaignRenderer {
   syncAndRender(state: CampaignState, dt: number): void {
     this.elapsed += dt;
     this.uTime.value = this.elapsed;
-    let shadowDirty = this.forceShadowRefresh || this.elapsed < 3.0;
 
-    // Update all springy pop-up hinges (cities, bridges, hills, pines)
-    for (let i = 0; i < this.hinges.length; i++) {
-      this.hinges[i].update(dt);
+    if (this.builtScenarioId !== state.scenarioId) {
+      this.clearScenarioObjects();
+      let tex = this.scenarioGroundTextures.get(state.scenarioId);
+      if (!tex) {
+        tex = paintCampaignMapTexture(this.paperMaps, getScenarioConfig(state.scenarioId).sealText);
+        this.scenarioGroundTextures.set(state.scenarioId, tex);
+      }
+      this.groundMat.map = tex;
+      this.groundMat.needsUpdate = true;
+      this.camTargetX = 0;
+      this.camTargetZ = -2;
+      this.desiredTargetX = 0;
+      this.desiredTargetZ = -2;
+      this.updateCamera();
+      this.scenarioPopTimer = 2.6;
+      this.forceShadowRefresh = true;
+      this.builtScenarioId = state.scenarioId;
+      this.buildMapObjects(state);
+    }
+
+    if (this.scenarioPopTimer > 0) {
+      this.scenarioPopTimer = Math.max(0, this.scenarioPopTimer - dt);
+    }
+    let shadowDirty = this.forceShadowRefresh || this.scenarioPopTimer > 0;
+
+    // Update permanent & per-scenario springy pop-up hinges
+    for (let i = 0; i < this.envHinges.length; i++) {
+      this.envHinges[i].update(dt);
+    }
+    for (let i = 0; i < this.scenarioHinges.length; i++) {
+      this.scenarioHinges[i].update(dt);
     }
 
     if (this.enabled) {
@@ -1596,8 +1688,8 @@ export class CampaignRenderer {
       if (vis.buildingType !== node.building) {
         if (vis.buildingHinge) {
           vis.group.remove(vis.buildingHinge.group);
-          const hIdx = this.hinges.indexOf(vis.buildingHinge);
-          if (hIdx >= 0) this.hinges.splice(hIdx, 1);
+          const hIdx = this.scenarioHinges.indexOf(vis.buildingHinge);
+          if (hIdx >= 0) this.scenarioHinges.splice(hIdx, 1);
           vis.buildingHinge = null;
         }
         vis.buildingType = node.building;
@@ -1609,7 +1701,7 @@ export class CampaignRenderer {
             size: 0.45,
           });
           hnd.set(1, 0);
-          this.hinges.push(hnd);
+          this.scenarioHinges.push(hnd);
           vis.group.add(hnd.group);
           vis.buildingHinge = hnd;
           vis.fxRingAge = 0;
@@ -1850,21 +1942,8 @@ export class CampaignRenderer {
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
-    this.scene.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose();
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        mats.forEach((m) => {
-          const mm = m as THREE.MeshLambertMaterial;
-          if (mm.map && mm.map !== this.paperMaps.contactShadowMap && mm.map !== this.paperMaps.colorMap) {
-            mm.map.dispose();
-          }
-          m.dispose();
-        });
-      } else if (obj instanceof THREE.Sprite) {
-        obj.material.map?.dispose();
-        obj.material.dispose();
-      }
-    });
+    this.disposeSubtree(this.scene);
+    this.scenarioGroundTextures.forEach((tex) => tex.dispose());
+    this.scenarioGroundTextures.clear();
   }
 }

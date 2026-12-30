@@ -1,4 +1,10 @@
-export type CampaignEventId = 'baima' | 'xuyou' | 'wuchao';
+export type CampaignEventId =
+  | 'baima'
+  | 'xuyou'
+  | 'wuchao'
+  | 'chibi_arrows'
+  | 'chibi_wind'
+  | 'chibi_fire';
 
 export interface CampaignEventChoice {
   id: string;
@@ -67,4 +73,75 @@ export function createWuchaoBurnedEvent(): CampaignEventModalData {
       },
     ],
   };
+}
+
+export function createChibiArrowsEvent(): CampaignEventModalData {
+  return {
+    id: 'chibi_arrows',
+    title: '草船借箭',
+    subtitle: '建安十三年 · 雾锁大江',
+    body: '大雾弥江，曹军水师戒备森严！趁夜泛舟江心诱敌发矢，或收拢兵力固守赤壁防线。',
+    choices: [
+      {
+        id: 'raid',
+        label: '雾夜借箭',
+        desc: '消耗 80 粮草，触发夏口江雾奇袭；获胜可斩蔡瑁并获 +200 钱币。',
+      },
+      {
+        id: 'abandon',
+        label: '收拢守赤壁',
+        desc: '弃夏口退守赤壁，获 +200 钱币、+150 粮草，赤壁城防强化（守军士气 +10）。',
+      },
+    ],
+  };
+}
+
+export function createChibiWindEvent(): CampaignEventModalData {
+  return {
+    id: 'chibi_wind',
+    title: '借东风',
+    subtitle: '七星祭风 · 破敌良机',
+    body: '东南风骤起，江面雾散！探马回报曹军连环战船尽泊乌林，守备空虚，正是火攻良机。',
+    choices: [
+      {
+        id: 'ack',
+        label: '东风大起，图谋乌林',
+        desc: '乌林连环水寨迷雾掀开，显露其守军配置。',
+      },
+    ],
+  };
+}
+
+export function createChibiFireEvent(): CampaignEventModalData {
+  return {
+    id: 'chibi_fire',
+    title: '火烧连营',
+    subtitle: '东南风起 · 赤壁烈焰',
+    body: '火船直插乌林连环寨，烈焰映红半壁长江！自此曹军永久断粮、士气大崩，全面收缩江陵。',
+    fireEffect: true,
+    choices: [
+      {
+        id: 'ack',
+        label: '乘胜追击，直取江陵',
+        desc: '曹军粮草产出归零，全军永久断粮并士气大崩。',
+      },
+    ],
+  };
+}
+
+export function createScenarioEvent(id: CampaignEventId): CampaignEventModalData {
+  switch (id) {
+    case 'baima':
+      return createBaimaEvent();
+    case 'xuyou':
+      return createXuyouEvent();
+    case 'wuchao':
+      return createWuchaoBurnedEvent();
+    case 'chibi_arrows':
+      return createChibiArrowsEvent();
+    case 'chibi_wind':
+      return createChibiWindEvent();
+    case 'chibi_fire':
+      return createChibiFireEvent();
+  }
 }

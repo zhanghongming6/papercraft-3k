@@ -231,6 +231,52 @@ export function EventIllustration({ id }: { id: CampaignEventId }) {
       </svg>
     );
   }
+  if (id === 'chibi_arrows') {
+    return (
+      <svg viewBox="0 0 360 112" className="mb-3 h-[112px] w-full rounded border border-[#231f20]/20 bg-[#3a4a5e]">
+        <rect y="74" width="360" height="38" fill="#2a4354" />
+        <path d="M0 68 Q60 44 130 64 T270 60 T360 66 V82 H0 Z" fill="#dce5e8" opacity="0.45" />
+        <path d="M106 82 L134 94 H226 L254 82 L222 76 H138 Z" fill="#7c5636" stroke="#362417" strokeWidth="2" />
+        <rect x="148" y="54" width="64" height="24" rx="3" fill="#e5d0a1" stroke="#5a3b22" strokeWidth="1.8" />
+        <path d="M178 54 V24 L208 36 L178 44" fill="#2b4c7e" stroke="#d4af37" strokeWidth="1.4" />
+        <g stroke="#f2e8d5" strokeWidth="2" strokeLinecap="round">
+          <line x1="68" y1="20" x2="152" y2="58" />
+          <line x1="88" y1="14" x2="168" y2="56" />
+          <line x1="54" y1="32" x2="146" y2="66" />
+          <line x1="112" y1="12" x2="186" y2="54" />
+        </g>
+        <path d="M22 92 Q90 86 150 96 T290 92 T350 96" stroke="#8fb3bd" strokeWidth="2" fill="none" opacity="0.5" />
+      </svg>
+    );
+  }
+  if (id === 'chibi_wind') {
+    return (
+      <svg viewBox="0 0 360 112" className="mb-3 h-[112px] w-full rounded border border-[#231f20]/20 bg-[#2b3f4f]">
+        <circle cx="92" cy="34" r="20" fill="#f6df9d" opacity="0.9" />
+        <rect x="140" y="68" width="80" height="44" fill="#d9c293" stroke="#3a2819" strokeWidth="2" />
+        <path d="M126 70 L180 42 L234 70 Z" fill="#2b4c7e" stroke="#d4af37" strokeWidth="1.8" />
+        <g stroke="#d8ece8" strokeWidth="3.2" fill="none" strokeLinecap="round" opacity="0.88">
+          <path d="M28 52 Q120 26 210 46 T340 30" />
+          <path d="M52 72 Q150 48 242 64 T352 50" />
+          <path d="M18 90 Q110 74 205 86 T334 74" />
+        </g>
+        <path d="M180 42 V18 L218 24 L180 34" fill="#a62c2b" stroke="#f2e8d5" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  if (id === 'chibi_fire') {
+    return (
+      <svg viewBox="0 0 360 112" className="mb-3 h-[112px] w-full rounded border border-[#d94826]/45 bg-[#2e1e22]">
+        <rect y="78" width="360" height="34" fill="#5e2a24" />
+        <path d="M68 112 Q84 36 122 60 Q148 14 176 54 Q206 10 232 58 Q266 26 292 112 Z" fill="#d94826" />
+        <path d="M98 112 Q118 52 148 72 Q178 30 202 68 Q232 42 258 112 Z" fill="#f4a236" />
+        <path d="M74 88 L96 98 H158 L174 88 L156 80 H92 Z" fill="#3b221a" stroke="#1e1210" strokeWidth="1.8" />
+        <path d="M186 88 L208 98 H270 L286 88 L268 80 H204 Z" fill="#3b221a" stroke="#1e1210" strokeWidth="1.8" />
+        <line x1="158" y1="90" x2="202" y2="90" stroke="#f4b942" strokeWidth="3.5" strokeDasharray="4 3" />
+        <path d="M20 100 Q120 92 220 102 T346 98" stroke="#f4a236" strokeWidth="2" fill="none" opacity="0.6" />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 360 112" className="mb-3 h-[112px] w-full rounded border border-[#d94826]/40 bg-[#3a1f1b]">
       <circle cx="180" cy="70" r="78" fill="#d94826" opacity="0.32" />

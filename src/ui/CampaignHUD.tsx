@@ -7,6 +7,7 @@ import {
   STRATAGEM_CONFIGS,
   STRATAGEM_ORDER,
 } from '../core/data/guanduMap';
+import { SCENARIO_ORDER, getScenarioConfig } from '../core/data/scenarios';
 import { getUnitConfig } from '../core/data/units';
 import { useGameStore } from '../store/useGameStore';
 import {
@@ -34,6 +35,7 @@ export function CampaignHUD() {
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
   const [confirmRestart, setConfirmRestart] = useState(false);
 
+  const sc = getScenarioConfig(campaign.scenarioId);
   const node = campaign.selectedNode;
   const leg = campaign.selectedLegion;
   const enemy = campaign.nodeEnemyLegion;
@@ -51,9 +53,28 @@ export function CampaignHUD() {
       {/* Top Resource & Turn Bar */}
       <div className="fixed left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded border-2 border-[#231f20]/35 bg-[#f2e8d5]/94 px-4 py-2 text-xs shadow-md backdrop-blur-[2px]">
         <div className="flex items-center gap-2 border-r border-[#231f20]/20 pr-3">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#a62c2b]" />
+          <div className="flex overflow-hidden rounded border border-[#231f20]/30 bg-[#faf4e8]">
+            {SCENARIO_ORDER.map((id) => {
+              const cfg = getScenarioConfig(id);
+              const active = campaign.scenarioId === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => campaignActions.switchScenario(id)}
+                  className={`cursor-pointer px-2 py-0.5 text-[11px] font-bold transition ${
+                    active
+                      ? 'bg-[#a62c2b] text-[#f8f2e4]'
+                      : 'text-[#231f20]/75 hover:bg-[#e5d4b3]'
+                  }`}
+                >
+                  {cfg.shortName}
+                </button>
+              );
+            })}
+          </div>
           <span className="text-sm font-bold tracking-wider text-[#231f20]">
-            官渡之战 · 第 {campaign.turn} 回合
+            第 {campaign.turn} 回合
           </span>
         </div>
 
@@ -77,17 +98,17 @@ export function CampaignHUD() {
         <div className="flex items-center gap-1.5 border-l border-[#231f20]/20 pl-3">
           {campaign.wuchaoBurned && (
             <span className="rounded bg-[#d94826] px-1.5 py-0.5 text-[10px] font-bold text-[#fff8ee]">
-              乌巢已焚
+              {sc.badges.burned}
             </span>
           )}
           {campaign.guanduFortified && (
             <span className="rounded bg-[#2b4c7e] px-1.5 py-0.5 text-[10px] font-bold text-[#f8f2e4]">
-              官渡固守
+              {sc.badges.fortified}
             </span>
           )}
           {campaign.yuanYanliangDebuffTurns > 0 && (
             <span className="rounded bg-[#8a6815] px-1.5 py-0.5 text-[10px] font-bold text-[#fff8ee]">
-              袁军丧将 {campaign.yuanYanliangDebuffTurns}回
+              {sc.vanguardRaid.debuffBadge} {campaign.yuanYanliangDebuffTurns}回
             </span>
           )}
           <button
@@ -190,7 +211,7 @@ export function CampaignHUD() {
                       : 'bg-[#7b7265] text-[#f8f2e4]'
                 }`}
               >
-                {node.owner === 0 ? '曹操' : node.owner === 1 ? '袁绍' : '中立'}
+                {node.owner === 0 ? sc.playerFactionName : node.owner === 1 ? sc.enemyFactionName : '中立'}
               </span>
             </div>
 
@@ -601,12 +622,12 @@ export function CampaignHUD() {
                   : 'border-[#231f20] text-[#231f20]'
               }`}
             >
-              {campaign.ending === 'victory' ? '官渡大捷' : '败退许昌'}
+              {campaign.ending === 'victory' ? sc.victoryTitle : sc.defeatTitle}
             </div>
             <p className="mb-5 text-sm text-[#231f20]/85">
               {campaign.ending === 'victory'
-                ? `历经 ${campaign.turn} 回合运筹帷幄，曹军终破袁绍，平定河北指日可待！`
-                : `第 ${campaign.turn} 回合大势已去，整顿兵马后再图官渡。`}
+                ? sc.victoryDesc(campaign.turn)
+                : sc.defeatDesc(campaign.turn)}
             </p>
             <div className="flex gap-3">
               <button

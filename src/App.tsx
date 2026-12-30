@@ -51,6 +51,7 @@ function buildCampaignSnapshot(
     }));
 
   return {
+    scenarioId: campaign.scenarioId,
     turn: campaign.turn,
     gold: campaign.resources[0].gold,
     grain: campaign.resources[0].grain,
@@ -229,7 +230,7 @@ export default function App() {
       audioManager.unlock();
       audioManager.playWarDrum();
       audioManager.playPaperFold();
-      const theme = getBattleThemeForNode(cfg.nodeId);
+      const theme = getBattleThemeForNode(cfg.nodeId, campaign.scenarioId);
       sceneManager.setBattleTheme(theme);
       world.setTheme(theme);
       world.initFromCampaign(cfg);
@@ -532,6 +533,15 @@ export default function App() {
     });
 
     useGameStore.getState().setCampaignActions({
+      switchScenario: (id) => {
+        if (id === campaign.scenarioId) return;
+        audioManager.unlock();
+        audioManager.playPaperFold();
+        campaign.switchScenario(id);
+        fireOverlayTimer = 0;
+        persistCampaign();
+        pushCampaignSnapshot();
+      },
       selectLegion: (legionId) => {
         campaign.selectLegion(legionId);
         audioManager.playPaperFold();
@@ -640,7 +650,7 @@ export default function App() {
       },
       restartCampaign: () => {
         clearCampaignSave();
-        campaign.reset();
+        campaign.reset(campaign.scenarioId);
         fireOverlayTimer = 0;
         persistCampaign();
         pushCampaignSnapshot();

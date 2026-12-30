@@ -1,23 +1,26 @@
 import {
   BUILDING_CONFIGS,
-  GUANDU_NODES,
-  INITIAL_LEGIONS,
-  INITIAL_RESOURCES,
   STRATAGEM_CONFIGS,
   UNIT_ECONOMY,
   type NodeBuildingId,
   type StratagemId,
 } from '../data/guanduMap';
 import type { GeneralId } from '../data/generals';
+import {
+  getScenarioConfig,
+  type ScenarioConfig,
+  type ScenarioId,
+} from '../data/scenarios';
 import { getUnitConfig, type Faction } from '../data/units';
 import { runYuanAI } from './CampaignAI';
 import {
-  createBaimaEvent,
-  createWuchaoBurnedEvent,
-  createXuyouEvent,
+  createScenarioEvent,
+  type CampaignEventId,
   type CampaignEventModalData,
 } from './EventSystem';
 import { computeSuppliedNodes, getReachableNodes } from './MapGraph';
+
+export type { CampaignEventId };
 
 export interface MapNodeState {
   id: number;
@@ -97,10 +100,18 @@ export interface BattleOutcomeWriteback {
 
 export type CampaignEnding = null | 'victory' | 'defeat';
 
-export type CampaignEventId = 'baima' | 'xuyou' | 'wuchao';
+const VALID_EVENT_IDS: readonly CampaignEventId[] = [
+  'baima',
+  'xuyou',
+  'wuchao',
+  'chibi_arrows',
+  'chibi_wind',
+  'chibi_fire',
+];
 
 export interface CampaignSaveData {
   version: 2;
+  scenarioId?: ScenarioId;
   turn: number;
   resources: Record<Faction, { gold: number; grain: number }>;
   nodes: Array<{
@@ -150,10 +161,11 @@ const FORCED_MARCH_GRAIN_COST = 30;
 const MAX_UNITS_PER_LEGION = 12;
 
 export class CampaignState {
+  scenarioId: ScenarioId = 'guandu';
   turn = 1;
   resources: Record<Faction, { gold: number; grain: number }> = {
-    0: { ...INITIAL_RESOURCES[0] },
-    1: { ...INITIAL_RESOURCES[1] },
+    0: { gold: 600, grain: 400 },
+    1: { gold: 1200, grain: 900 },
   };
   nodes: MapNodeState[] = [];
   legions: CampaignLegion[] = [];
@@ -176,21 +188,32 @@ export class CampaignState {
   activeEvent: CampaignEventModalData | null = null;
   pendingBattle: BattleLaunchConfig | null = null;
   ending: CampaignEnding = null;
-  lastLog = '建安五年，曹袁两军对峙官渡。请点选蓝方军团行军或攻伐。';
+  lastLog = '';
   recentlyRevealedNodeIds: number[] = [];
   fireBurstRequested = false;
 
-  constructor() {
-    this.reset();
+  get scenario(): ScenarioConfig {
+    return getScenarioConfig(this.scenarioId);
   }
 
-  reset(): void {
+  constructor(scenarioId: ScenarioId = 'guandu') {
+    this.reset(scenarioId);
+  }
+
+  switchScenario(scenarioId: ScenarioId): void {
+    this.reset(scenarioId);
+  }
+
+  reset(scenarioId: ScenarioId = this.scenarioId): void {
+    this.scenarioId = scenarioId === 'chibi' ? 'chibi' : 'guandu';
+    const sc = this.scenario;
+
     this.turn = 1;
     this.resources = {
-      0: { ...INITIAL_RESOURCES[0] },
-      1: { ...INITIAL_RESOURCES[1] },
+      0: { ...sc.initialResources[0] },
+      1: { ...sc.initialResources[1] },
     };
-    this.nodes = GUANDU_NODES.map((cfg) => ({
+    this.nodes = sc.nodes.map((cfg) => ({
       id: cfg.id,
       name: cfg.name,
       x: cfg.x,
@@ -208,7 +231,7 @@ export class CampaignState {
       building: null,
       sabotagedTurns: 0,
     }));
-    this.legions = INITIAL_LEGIONS.map((cfg) => ({
+    this.legions = sc.initialLegions.map((cfg) => ({
       id: cfg.id,
       name: cfg.name,
       faction: cfg.faction,
@@ -221,8 +244,8 @@ export class CampaignState {
       generals: [...cfg.generals],
     }));
 
-    this.selectedNodeId = 2;
-    this.selectedLegionId = 'cao_main';
+    this.selectedNodeId = sc.defaultSelectedNodeId;
+    this.selectedLegionId = sc.defaultSelectedLegionId;
     this.forcedMarchArmed = false;
     this.stratagemUsedThisTurn = false;
     this.wuchaoBurned = false;
@@ -233,7 +256,7 @@ export class CampaignState {
     this.activeEvent = null;
     this.pendingBattle = null;
     this.ending = null;
-    this.lastLog = '建安五年，曹袁两军对峙官渡。请点选蓝方军团行军或攻伐。';
+    this.lastLog = sc.initialLog;
     this.recentlyRevealedNodeIds = [];
     this.fireBurstRequested = false;
 
@@ -287,9 +310,9 @@ export class CampaignState {
   }
 
   private findSafeFallbackNode(excludeLegionId: string): number {
-    const preferred = [2, 1, 3, 6];
-    for (let i = 0; i < preferred.length; i++) {
-      const n = this.getNode(preferred[i]);
+    const sc = this.scenario;
+    for (let i = 0; i < sc.fallbackNodeIds.length; i++) {
+      const n = this.getNode(sc.fallbackNodeIds[i]);
       if (n && n.owner === 0 && !this.hasOtherFriendlyLegionAt(n.id, excludeLegionId)) {
         return n.id;
       }
@@ -300,8 +323,8 @@ export class CampaignState {
         return n.id;
       }
     }
-    if (this.getNode(2)?.owner === 0) return 2;
-    return 1;
+    if (this.getNode(sc.frontlineNodeId)?.owner === 0) return sc.frontlineNodeId;
+    return sc.playerCapitalId;
   }
 
   refreshSupply(): void {
@@ -684,7 +707,7 @@ export class CampaignState {
     isBaimaRaid = false
   ): BattleLaunchConfig {
     let playerMoraleMod = playerLeg.inSupply ? 0 : -20;
-    if (node.id === 2 && this.guanduFortified && !playerIsAttacker) {
+    if (node.id === this.scenario.frontlineNodeId && this.guanduFortified && !playerIsAttacker) {
       playerMoraleMod += 10;
     }
     if (!playerIsAttacker && node.building === 'watchtower') {
@@ -698,7 +721,7 @@ export class CampaignState {
 
     return {
       nodeId: node.id,
-      title: isBaimaRaid ? '白马解围突袭战' : `${node.name}之战`,
+      title: isBaimaRaid ? this.scenario.vanguardRaid.title : `${node.name}之战`,
       playerLegionId: playerLeg.id,
       enemyLegionId: enemyLeg.id,
       playerIsAttacker,
@@ -715,81 +738,77 @@ export class CampaignState {
   handleEventChoice(eventId: string, choiceId: string): BattleLaunchConfig | null {
     if (!this.activeEvent || this.activeEvent.id !== eventId) return null;
     this.activeEvent = null;
+    const sc = this.scenario;
 
-    if (eventId === 'baima') {
+    if (eventId === sc.events.vanguard) {
       this.eventsTriggered.baima = true;
+      const raid = sc.vanguardRaid;
       if (choiceId === 'raid') {
-        this.resources[0].grain = Math.max(0, this.resources[0].grain - 100);
-        const baimaNode = this.getNode(6)!;
-        const playerLeg = this.getLegion('cao_baima') ?? this.getLegion('cao_main')!;
-        const yuanRaidUnits = [
-          { unitType: 0 as const, count: 100, maxCount: 100 },
-          { unitType: 1 as const, count: 100, maxCount: 100 },
-          { unitType: 2 as const, count: 60, maxCount: 60 },
-        ];
+        this.resources[0].grain = Math.max(0, this.resources[0].grain - raid.grainCost);
+        const vanguardNode = this.getNode(sc.vanguardNodeId)!;
+        const playerLeg =
+          this.getLegion(sc.vanguardPlayerLegionId) ??
+          this.getLegion(sc.defaultSelectedLegionId) ??
+          this.legions.find((l) => l.faction === 0 && l.units.length > 0)!;
         const raidCfg: BattleLaunchConfig = {
-          nodeId: baimaNode.id,
-          title: '白马解围突袭战',
+          nodeId: vanguardNode.id,
+          title: raid.title,
           playerLegionId: playerLeg.id,
-          enemyLegionId: 'yuan_yanjin',
+          enemyLegionId: sc.vanguardEnemyLegionId,
           playerIsAttacker: true,
-          playerUnits: [
-            { unitType: 2, count: 60, maxCount: 60 },
-            { unitType: 2, count: 60, maxCount: 60 },
-            { unitType: 0, count: 100, maxCount: 100 },
-            { unitType: 3, count: 80, maxCount: 80 },
-          ],
-          enemyUnits: yuanRaidUnits,
-          playerGenerals: ['zhangliao', 'caocao'].filter((g) => !this.slainGenerals.has(g as GeneralId)) as GeneralId[],
-          enemyGenerals: ['yanliang'].filter((g) => !this.slainGenerals.has(g as GeneralId)) as GeneralId[],
+          playerUnits: raid.playerUnits.map((u) => ({ ...u })),
+          enemyUnits: raid.enemyUnits.map((u) => ({ ...u })),
+          playerGenerals: raid.playerGenerals.filter((g) => !this.slainGenerals.has(g)),
+          enemyGenerals: raid.enemyGenerals.filter((g) => !this.slainGenerals.has(g)),
           playerMoraleCapMod: 10,
           enemyMoraleCapMod: -5,
           isBaimaRaid: true,
         };
         this.pendingBattle = raidCfg;
-        this.lastLog = '白马轻骑突袭展开！获胜可斩杀颜良！';
+        this.lastLog = raid.startLog;
         return raidCfg;
       } else {
-        // Option B: abandon Baima, fortify Guandu
-        const baimaNode = this.getNode(6)!;
-        const guanduNode = this.getNode(2)!;
-        baimaNode.owner = 1;
-        guanduNode.fortified = true;
+        // Option B: abandon vanguard, fortify frontline
+        const vanguardNode = this.getNode(sc.vanguardNodeId)!;
+        const frontNode = this.getNode(sc.frontlineNodeId)!;
+        vanguardNode.owner = 1;
+        frontNode.fortified = true;
         this.guanduFortified = true;
-        const baimaLeg = this.getLegion('cao_baima');
-        if (baimaLeg) baimaLeg.nodeId = this.findSafeFallbackNode(baimaLeg.id);
+        const vLeg = this.getLegion(sc.vanguardPlayerLegionId);
+        if (vLeg) vLeg.nodeId = this.findSafeFallbackNode(vLeg.id);
         this.resources[0].gold += 200;
         this.resources[0].grain += 150;
         this.refreshSupply();
-        this.lastLog = '弃白马退守官渡：获 +200 钱、+150 粮，官渡城防强化！';
+        this.lastLog = raid.abandonLog;
       }
-    } else if (eventId === 'xuyou') {
+    } else if (eventId === sc.events.reveal) {
       this.eventsTriggered.xuyou = true;
-      const wuchao = this.getNode(8);
-      if (wuchao) {
-        wuchao.revealed = true;
-        this.recentlyRevealedNodeIds.push(8);
+      const depot = this.getNode(sc.keyDepotNodeId);
+      if (depot) {
+        depot.revealed = true;
+        this.recentlyRevealedNodeIds.push(sc.keyDepotNodeId);
       }
-      this.lastLog = '许攸献策：乌巢迷雾掀开，仅两队步卒守备！';
-    } else if (eventId === 'wuchao') {
+      this.lastLog = sc.events.revealLog;
+    } else if (eventId === sc.events.burn) {
       this.eventsTriggered.wuchao = true;
-      this.lastLog = '火烧乌巢大获成功，袁军永久断粮！';
+      this.lastLog = sc.events.burnLog;
     }
     return null;
   }
 
   private triggerWuchaoBurned(): void {
+    const sc = this.scenario;
     this.wuchaoBurned = true;
     this.eventsTriggered.wuchao = true;
     this.fireBurstRequested = true;
-    const wuchao = this.getNode(8);
-    if (wuchao) {
-      wuchao.grainIncome = 0;
-      wuchao.isFoodSource = false;
-      wuchao.revealed = true;
-      wuchao.tag = '焦土废墟';
+    const depot = this.getNode(sc.keyDepotNodeId);
+    if (depot) {
+      depot.grainIncome = 0;
+      depot.isFoodSource = false;
+      depot.revealed = true;
+      depot.tag = sc.events.burnedTag;
     }
-    this.activeEvent = createWuchaoBurnedEvent();
+    this.activeEvent = createScenarioEvent(sc.events.burn);
     this.refreshSupply();
   }
 
@@ -808,9 +827,11 @@ export class CampaignState {
     }
 
     if (cfg.isBaimaRaid && outcome.playerWon && !outcome.retreated) {
-      this.slainGenerals.add('yanliang');
+      const raid = this.scenario.vanguardRaid;
+      this.slainGenerals.add(raid.slainOnWin);
+      if (raid.goldOnWin > 0) this.resources[0].gold += raid.goldOnWin;
       this.yuanYanliangDebuffTurns = 3;
-      this.lastLog = '白马突袭大胜！斩杀颜良，袁军 3 回合士气 -15！';
+      this.lastLog = raid.winLog;
       this.refreshSupply();
       return;
     }
@@ -876,7 +897,7 @@ export class CampaignState {
       if (eLeg && targetNode && pLeg) {
         const cfg = this.buildBattleConfig(targetNode, pLeg, eLeg, false);
         this.pendingBattle = cfg;
-        this.lastLog = `袁军「${eLeg.name}」来袭${targetNode.name}，迎敌决战！`;
+        this.lastLog = `${this.scenario.enemyArmyShort}「${eLeg.name}」来袭${targetNode.name}，迎敌决战！`;
         return cfg;
       }
     }
@@ -921,14 +942,15 @@ export class CampaignState {
     this.turn++;
 
     // 4. Historical events check (SPEC §7.3)
-    if (this.turn >= 3 && !this.eventsTriggered.baima) {
-      this.activeEvent = createBaimaEvent();
+    const ev = this.scenario.events;
+    if (this.turn >= ev.vanguardTurn && !this.eventsTriggered.baima) {
+      this.activeEvent = createScenarioEvent(ev.vanguard);
     } else if (
-      (this.turn >= 7 || this.resources[0].grain < 150) &&
+      (this.turn >= ev.revealTurn || this.resources[0].grain < ev.revealLowGrain) &&
       !this.eventsTriggered.xuyou &&
       !this.wuchaoBurned
     ) {
-      this.activeEvent = createXuyouEvent();
+      this.activeEvent = createScenarioEvent(ev.reveal);
     }
 
     this.checkEnding();
@@ -936,14 +958,14 @@ export class CampaignState {
   }
 
   private checkEnding(): void {
-    const ye = this.getNode(10);
-    const xuchang = this.getNode(1);
-    const caoLegions = this.legions.filter((l) => l.faction === 0 && l.units.length > 0);
-    const yuanLegions = this.legions.filter((l) => l.faction === 1 && l.units.length > 0);
+    const enemyCap = this.getNode(this.scenario.enemyCapitalId);
+    const playerCap = this.getNode(this.scenario.playerCapitalId);
+    const playerLegions = this.legions.filter((l) => l.faction === 0 && l.units.length > 0);
+    const enemyLegions = this.legions.filter((l) => l.faction === 1 && l.units.length > 0);
 
-    if ((ye && ye.owner === 0) || yuanLegions.length === 0) {
+    if ((enemyCap && enemyCap.owner === 0) || enemyLegions.length === 0) {
       this.ending = 'victory';
-    } else if ((xuchang && xuchang.owner === 1) || caoLegions.length === 0) {
+    } else if ((playerCap && playerCap.owner === 1) || playerLegions.length === 0) {
       this.ending = 'defeat';
     }
   }
@@ -951,12 +973,11 @@ export class CampaignState {
   serialize(): CampaignSaveData {
     const rawEventId = this.activeEvent?.id;
     const activeEventId: CampaignEventId | null =
-      rawEventId === 'baima' || rawEventId === 'xuyou' || rawEventId === 'wuchao'
-        ? rawEventId
-        : null;
+      rawEventId && VALID_EVENT_IDS.includes(rawEventId) ? rawEventId : null;
 
     return {
       version: 2,
+      scenarioId: this.scenarioId,
       turn: this.turn,
       resources: {
         0: { gold: this.resources[0].gold, grain: this.resources[0].grain },
@@ -1037,7 +1058,8 @@ export class CampaignState {
       return false;
     }
 
-    this.reset();
+    const targetScenarioId: ScenarioId = d.scenarioId === 'chibi' ? 'chibi' : 'guandu';
+    this.reset(targetScenarioId);
     this.turn = Math.max(1, Math.floor(d.turn));
     this.resources = {
       0: { gold: Math.max(0, Math.floor(r0.gold)), grain: Math.max(0, Math.floor(r0.grain)) },
@@ -1161,10 +1183,14 @@ export class CampaignState {
       };
     }
 
-    if (d.activeEventId === 'baima') this.activeEvent = createBaimaEvent();
-    else if (d.activeEventId === 'xuyou') this.activeEvent = createXuyouEvent();
-    else if (d.activeEventId === 'wuchao') this.activeEvent = createWuchaoBurnedEvent();
-    else this.activeEvent = null;
+    if (
+      typeof d.activeEventId === 'string' &&
+      VALID_EVENT_IDS.includes(d.activeEventId as CampaignEventId)
+    ) {
+      this.activeEvent = createScenarioEvent(d.activeEventId as CampaignEventId);
+    } else {
+      this.activeEvent = null;
+    }
 
     this.selectedNodeId =
       typeof d.selectedNodeId === 'number' && nodeById.has(d.selectedNodeId)

@@ -287,7 +287,8 @@ export class GeneralSystem {
     const myFaction = cfg.faction;
 
     switch (cfg.id) {
-      case 'caocao': {
+      case 'caocao':
+      case 'zhouyu': {
         // 魏武号令: +25 morale & clear routing for allies within 30m
         for (let i = 0; i < squads.length; i++) {
           const ally = squads[i];
@@ -299,7 +300,8 @@ export class GeneralSystem {
         }
         break;
       }
-      case 'zhangliao': {
+      case 'zhangliao':
+      case 'zhaoyun': {
         // 威震逍遥: self & cavalry within 20m: +30% speed, x1.8 charge for 10s
         for (let i = 0; i < squads.length; i++) {
           const ally = squads[i];
@@ -313,7 +315,8 @@ export class GeneralSystem {
         }
         break;
       }
-      case 'guojia': {
+      case 'guojia':
+      case 'zhugeliang': {
         // 十胜火计: spawn 10m fire zone targeting nearest enemy within 45m
         let tx = gx;
         let tz = gz + (myFaction === 0 ? -24 : 24);
@@ -332,12 +335,14 @@ export class GeneralSystem {
         emit('fire_ignite', tx, tz);
         break;
       }
-      case 'xuchu': {
+      case 'xuchu':
+      case 'huanggai': {
         // 虎痴狂袭: 60 AoE damage & forced knockback within 10m
         this.applyAoEKnockbackDamage(gx, gz, cfg.radius, 60, myFaction, sq, squads, store);
         break;
       }
-      case 'yuanshao': {
+      case 'yuanshao':
+      case 'caimao': {
         // 四世三公: allies within 35m gain +20% melee attack for 12s
         for (let i = 0; i < squads.length; i++) {
           const ally = squads[i];
@@ -349,13 +354,15 @@ export class GeneralSystem {
         }
         break;
       }
-      case 'yanliang': {
+      case 'yanliang':
+      case 'xiahoudun': {
         // 勇冠三军: +30% duel damage for 12s + knockback nearby enemies
         gen.duelBonusTimer = cfg.duration;
         this.applyAoEKnockbackDamage(gx, gz, cfg.radius, 25, myFaction, sq, squads, store);
         break;
       }
-      case 'wenchou': {
+      case 'wenchou':
+      case 'xuhuang': {
         // 突骑破阵: self & nearby cavalry +50% charge bonus for 10s
         for (let i = 0; i < squads.length; i++) {
           const ally = squads[i];
@@ -368,7 +375,8 @@ export class GeneralSystem {
         }
         break;
       }
-      case 'zhanghe': {
+      case 'zhanghe':
+      case 'caoren': {
         // 巧变固守: friendly infantry within 25m gain +40% armor for 12s
         for (let i = 0; i < squads.length; i++) {
           const ally = squads[i];
