@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ArmyScale, BattlePhase, BattleReportData, DeployPresetId } from '../core/battle/BattleWorld';
+import type { GeneralCutInInfo } from '../core/battle/GeneralSystem';
 import type {
   CampaignEnding,
   CampaignLegion,
@@ -154,16 +155,38 @@ export interface BattleSnapshot {
   playerSquads: PlayerSquadHUD[];
   selectedGeneral: SelectedGeneralHUD | null;
   duelBanner: DuelBannerHUD | null;
+  generalCutIn: GeneralCutInInfo | null;
   report: BattleReportData | null;
 }
 
 const SETTINGS_KEY = 'papercraft3k_settings_v2';
 const TUTORIAL_KEY = 'papercraft3k_tutorial_v1';
-const CAMPAIGN_SAVE_KEY = 'papercraft3k_campaign_v1';
+const LEGACY_CAMPAIGN_SAVE_KEY = 'papercraft3k_campaign_v1';
+const CAMPAIGN_SAVE_PREFIX = 'papercraft3k_campaign_v1_';
+const LAST_SCENARIO_KEY = 'papercraft3k_last_scenario_v1';
 
-export function loadCampaignSave(): unknown | null {
+export function loadLastScenarioId(): ScenarioId {
   try {
-    const raw = localStorage.getItem(CAMPAIGN_SAVE_KEY);
+    return localStorage.getItem(LAST_SCENARIO_KEY) === 'chibi' ? 'chibi' : 'guandu';
+  } catch {
+    return 'guandu';
+  }
+}
+
+export function saveLastScenarioId(id: ScenarioId): void {
+  try {
+    localStorage.setItem(LAST_SCENARIO_KEY, id);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadCampaignSave(scenarioId: ScenarioId): unknown | null {
+  try {
+    const slotKey = `${CAMPAIGN_SAVE_PREFIX}${scenarioId}`;
+    const raw =
+      localStorage.getItem(slotKey) ??
+      (scenarioId === 'guandu' ? localStorage.getItem(LEGACY_CAMPAIGN_SAVE_KEY) : null);
     if (!raw) return null;
     return JSON.parse(raw) as unknown;
   } catch {
@@ -173,15 +196,20 @@ export function loadCampaignSave(): unknown | null {
 
 export function saveCampaignSave(data: CampaignSaveData): void {
   try {
-    localStorage.setItem(CAMPAIGN_SAVE_KEY, JSON.stringify(data));
+    const sid: ScenarioId = data.scenarioId === 'chibi' ? 'chibi' : 'guandu';
+    localStorage.setItem(`${CAMPAIGN_SAVE_PREFIX}${sid}`, JSON.stringify(data));
+    localStorage.setItem(LAST_SCENARIO_KEY, sid);
   } catch {
     // Ignore storage errors
   }
 }
 
-export function clearCampaignSave(): void {
+export function clearCampaignSave(scenarioId: ScenarioId): void {
   try {
-    localStorage.removeItem(CAMPAIGN_SAVE_KEY);
+    localStorage.removeItem(`${CAMPAIGN_SAVE_PREFIX}${scenarioId}`);
+    if (scenarioId === 'guandu') {
+      localStorage.removeItem(LEGACY_CAMPAIGN_SAVE_KEY);
+    }
   } catch {
     // Ignore storage errors
   }
@@ -292,6 +320,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   playerSquads: [],
   selectedGeneral: null,
   duelBanner: null,
+  generalCutIn: null,
   report: null,
   campaign: {
     scenarioId: 'guandu',

@@ -143,8 +143,8 @@ export const CHIBI_NODES: MapNodeConfig[] = [
   {
     id: 6,
     name: '夏口',
-    x: 12,
-    z: 2,
+    x: 14,
+    z: 5,
     initialOwner: 0,
     tag: '刘备水寨',
     goldIncome: 120,

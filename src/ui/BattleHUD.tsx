@@ -1,10 +1,26 @@
+import { useEffect, useRef, useState } from 'react';
 import type { BattleThemeId } from '../core/battle/BattleTerrain';
 import type { DeployPresetId } from '../core/battle/BattleWorld';
+import type { GeneralCutInInfo } from '../core/battle/GeneralSystem';
 import { FORMATION_CONFIGS, FORMATION_ORDER, isFormationAllowed } from '../core/data/formations';
+import { getScenarioConfig } from '../core/data/scenarios';
 import { UNIT_GENERAL, type UnitType } from '../core/data/units';
 import { BATTLE_THEME_LABELS } from '../render/SceneManager';
 import { useGameStore } from '../store/useGameStore';
-import { DeployPresetDiagram, FormationDiagram, RotateIcon, ThemeMapThumb } from './PapercraftIcons';
+import {
+  DeployPresetDiagram,
+  FormationDiagram,
+  RotateIcon,
+  SpeakerPortrait,
+  ThemeMapThumb,
+} from './PapercraftIcons';
+
+const TERRAIN_EFFECT_BADGES: Record<BattleThemeId, string> = {
+  plains: '密林：箭-35% · 骑-20%',
+  river_ford: '涉水：速-38% · 冲-45%',
+  fortress: '壁垒：木栅阻挡 · 门洞攻防',
+  wuchao_night: '夜袭：火堆余烬照明',
+};
 
 const SANDBOX_THEMES: { id: BattleThemeId; label: string }[] = [
   { id: 'plains', label: '原野' },
@@ -50,12 +66,28 @@ export function BattleHUD() {
   const playerSquads = useGameStore((s) => s.playerSquads);
   const selectedGeneral = useGameStore((s) => s.selectedGeneral);
   const duelBanner = useGameStore((s) => s.duelBanner);
+  const generalCutIn = useGameStore((s) => s.generalCutIn);
+  const scenarioId = useGameStore((s) => s.campaign.scenarioId);
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
   const battleOrigin = useGameStore((s) => s.battleOrigin);
   const battleTitle = useGameStore((s) => s.battleTitle);
   const battleTheme = useGameStore((s) => s.battleTheme);
   const returnToCampaign = useGameStore((s) => s.campaignActions.returnToCampaign);
   const actions = useGameStore((s) => s.actions);
+
+  const sc = battleOrigin === 'campaign' ? getScenarioConfig(scenarioId) : null;
+  const playerLabel = sc ? `${sc.playerFactionName}军` : '曹军';
+  const enemyLabel = sc ? sc.enemyArmyShort : '袁军';
+
+  const lastSeenCutInRef = useRef<number>(generalCutIn?.seq ?? 0);
+  const [activeCutIn, setActiveCutIn] = useState<GeneralCutInInfo | null>(null);
+  useEffect(() => {
+    if (!generalCutIn || generalCutIn.seq <= lastSeenCutInRef.current) return;
+    lastSeenCutInRef.current = generalCutIn.seq;
+    setActiveCutIn(generalCutIn);
+    const timer = window.setTimeout(() => setActiveCutIn(null), 1550);
+    return () => window.clearTimeout(timer);
+  }, [generalCutIn]);
 
   const totalRemaining = Math.max(1, blueAlive + redAlive);
   const bluePct = (blueAlive / totalRemaining) * 100;
@@ -72,6 +104,9 @@ export function BattleHUD() {
           <div className="font-semibold text-[#231f20]">{battleTitle}</div>
           <div className="mt-0.5 text-[10px] text-[#231f20]/65">
             {BATTLE_THEME_LABELS[battleTheme]}
+          </div>
+          <div className="mt-1 inline-block rounded border border-[#7c5c34]/30 bg-[#e9d8ba]/85 px-1.5 py-0.5 text-[9px] font-semibold text-[#5c4328]">
+            {TERRAIN_EFFECT_BADGES[battleTheme]}
           </div>
           <div className="mt-0.5 flex gap-3">
             <span>FPS {fps}</span>
@@ -121,13 +156,13 @@ export function BattleHUD() {
         <div className="flex min-w-[360px] flex-col gap-1.5 rounded border border-[#231f20]/30 bg-[#f2e8d5]/92 px-4 py-2 shadow-md backdrop-blur-[2px]">
           <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
             <span className="text-[#2b4c7e]">
-              曹军 {blueAlive} / {blueTotal}
+              {playerLabel} {blueAlive} / {blueTotal}
             </span>
             <span className="px-3 text-[#231f20]/75">
               {phase === 'deploy' ? '战前布阵' : formatClock(battleTime)}
             </span>
             <span className="text-[#a62c2b]">
-              袁军 {redAlive} / {redTotal}
+              {enemyLabel} {redAlive} / {redTotal}
             </span>
           </div>
           <div className="flex h-2 w-full overflow-hidden rounded-sm border border-[#231f20]/25 bg-[#dfd1b5]">
@@ -252,6 +287,46 @@ export function BattleHUD() {
           </div>
         )}
       </div>
+
+      {/* General skill / duel papercraft cut-in ribbon (+0 Draw Call) */}
+      {activeCutIn && (
+        <div
+          key={activeCutIn.seq}
+          className={`animate-cutin-slide pointer-events-none fixed left-4 top-[172px] z-30 flex max-w-[300px] items-center gap-2.5 rounded border-2 bg-[#f7efde]/95 px-3 py-2 shadow-xl backdrop-blur-[2px] ${
+            activeCutIn.isDuel
+              ? 'border-[#d4af37]'
+              : activeCutIn.faction === 0
+                ? 'border-[#2b4c7e]'
+                : 'border-[#a62c2b]'
+          }`}
+        >
+          <SpeakerPortrait id={activeCutIn.generalId} size={48} />
+          <div className="min-w-0 leading-tight">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-[#5c4328]">
+                {activeCutIn.generalName}
+              </span>
+              <span
+                className={`rounded px-1 py-0 text-[9px] font-bold ${
+                  activeCutIn.isDuel
+                    ? 'bg-[#d4af37] text-[#231f20]'
+                    : activeCutIn.faction === 0
+                      ? 'bg-[#2b4c7e] text-[#f8f2e4]'
+                      : 'bg-[#a62c2b] text-[#f8f2e4]'
+                }`}
+              >
+                {activeCutIn.isDuel ? '单挑' : '武将技'}
+              </span>
+            </div>
+            <div className="mt-0.5 text-base font-extrabold tracking-[0.16em] text-[#a62c2b]">
+              {activeCutIn.title}
+            </div>
+            <div className="mt-0.5 truncate text-[10px] text-[#4f4335]">
+              {activeCutIn.subtitle}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Active Romance Duel banner */}
       {duelBanner && duelBanner.active && (

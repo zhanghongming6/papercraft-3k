@@ -12,7 +12,9 @@ import { SceneManager, getBattleThemeForNode, type CameraInputState } from './re
 import {
   clearCampaignSave,
   loadCampaignSave,
+  loadLastScenarioId,
   saveCampaignSave,
+  saveLastScenarioId,
   useGameStore,
   type CampaignSnapshot,
   type DuelBannerHUD,
@@ -158,6 +160,8 @@ function buildHudSnapshot(world: BattleWorld, fps: number, drawCalls: number) {
     playerSquads,
     selectedGeneral,
     duelBanner,
+    generalCutIn:
+      world.generalSystem.lastCutIn.seq > 0 ? { ...world.generalSystem.lastCutIn } : null,
     report: world.report,
   };
 }
@@ -182,8 +186,9 @@ export default function App() {
 
     const initialSettings = useGameStore.getState().settings;
     const world = new BattleWorld(initialSettings.armyScale);
-    const campaign = new CampaignState();
-    const savedCampaign = loadCampaignSave();
+    const initialScenario = loadLastScenarioId();
+    const campaign = new CampaignState(initialScenario);
+    const savedCampaign = loadCampaignSave(initialScenario);
     if (savedCampaign) {
       campaign.hydrate(savedCampaign);
     }
@@ -537,13 +542,21 @@ export default function App() {
         if (id === campaign.scenarioId) return;
         audioManager.unlock();
         audioManager.playPaperFold();
-        campaign.switchScenario(id);
+        persistCampaign();
+        const savedTarget = loadCampaignSave(id);
+        if (!(savedTarget && campaign.hydrate(savedTarget) && campaign.scenarioId === id)) {
+          campaign.switchScenario(id);
+        }
+        saveLastScenarioId(id);
         fireOverlayTimer = 0;
         persistCampaign();
         pushCampaignSnapshot();
       },
       selectLegion: (legionId) => {
         campaign.selectLegion(legionId);
+        const leg = campaign.getLegion(legionId);
+        const targetNode = leg ? campaign.getNode(leg.nodeId) : undefined;
+        if (targetNode) campaignRenderer.focusOn(targetNode.x, targetNode.z);
         audioManager.playPaperFold();
         persistCampaign();
         pushCampaignSnapshot();
@@ -649,7 +662,7 @@ export default function App() {
         pushCampaignSnapshot();
       },
       restartCampaign: () => {
-        clearCampaignSave();
+        clearCampaignSave(campaign.scenarioId);
         campaign.reset(campaign.scenarioId);
         fireOverlayTimer = 0;
         persistCampaign();

@@ -70,6 +70,16 @@ export interface DuelRingInfo {
   redSoldier: number;
 }
 
+export interface GeneralCutInInfo {
+  seq: number;
+  generalId: GeneralId;
+  generalName: string;
+  title: string;
+  subtitle: string;
+  faction: Faction;
+  isDuel: boolean;
+}
+
 export const MAX_FIRE_ZONES = 8;
 const GENERAL_AURA_RADIUS = 22;
 const DUEL_TRIGGER_DIST = 10;
@@ -96,6 +106,15 @@ export class GeneralSystem {
     z: 0,
     blueSoldier: -1,
     redSoldier: -1,
+  };
+  readonly lastCutIn: GeneralCutInInfo = {
+    seq: 0,
+    generalId: 'caocao',
+    generalName: '',
+    title: '',
+    subtitle: '',
+    faction: 0,
+    isDuel: false,
   };
 
   private readonly squadToGenIdx = new Map<number, number>();
@@ -131,6 +150,8 @@ export class GeneralSystem {
     this.duel.strikeTimer = 0;
     this.duel.slashFlashTimer = 0;
     this.duelRing.active = false;
+    this.lastCutIn.seq = 0;
+    this.lastCutIn.title = '';
   }
 
   bindGenerals(squads: Squad[]): void {
@@ -265,6 +286,14 @@ export class GeneralSystem {
     store.vx[rGen.soldierIdx] = 0;
     store.vz[rGen.soldierIdx] = 0;
 
+    this.lastCutIn.seq += 1;
+    this.lastCutIn.generalId = bGen.config.id;
+    this.lastCutIn.generalName = bGen.config.name;
+    this.lastCutIn.title = '演义单挑';
+    this.lastCutIn.subtitle = `${bGen.config.name} 战 ${rGen.config.name}`;
+    this.lastCutIn.faction = 0;
+    this.lastCutIn.isDuel = true;
+
     emit('duel_start', cx, cz);
   }
 
@@ -392,6 +421,13 @@ export class GeneralSystem {
     }
 
     gen.cooldown = cfg.cooldown;
+    this.lastCutIn.seq += 1;
+    this.lastCutIn.generalId = cfg.id;
+    this.lastCutIn.generalName = cfg.name;
+    this.lastCutIn.title = cfg.skillName;
+    this.lastCutIn.subtitle = cfg.skillDesc;
+    this.lastCutIn.faction = cfg.faction;
+    this.lastCutIn.isDuel = false;
     emit('skill_cast', gx, gz);
     return true;
   }

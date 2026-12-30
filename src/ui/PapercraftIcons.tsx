@@ -1,6 +1,9 @@
 import type { BattleThemeId } from '../core/battle/BattleTerrain';
 import type { DeployPresetId } from '../core/battle/BattleWorld';
 import type { StoryDioramaId, StorySpeakerId } from '../core/campaign/EventSystem';
+import type { GeneralId } from '../core/data/generals';
+
+export type PortraitId = StorySpeakerId | GeneralId;
 import type { NodeBuildingId, StratagemId } from '../core/data/guanduMap';
 import type { FormationType } from '../core/data/units';
 
@@ -211,15 +214,33 @@ export function ScrollIcon({ size = 14, className = '' }: IconProps) {
   );
 }
 
-export function SpeakerPortrait({ id, size = 56 }: { id: StorySpeakerId; size?: number }) {
-  const palette: Record<StorySpeakerId, { bg: string; robe: string; accent: string; hat: string }> = {
-    caocao: { bg: '#263a5c', robe: '#1d3252', accent: '#d4af37', hat: '#1e1b18' },
-    guojia: { bg: '#304966', robe: '#2b4c7e', accent: '#e5d0a1', hat: '#3a2c22' },
-    xuyou: { bg: '#474352', robe: '#595061', accent: '#d4af37', hat: '#2c2530' },
-    zhouyu: { bg: '#6e2524', robe: '#a62c2b', accent: '#f2c968', hat: '#2b1815' },
-    zhugeliang: { bg: '#2e4a47', robe: '#efe6d5', accent: '#2b4c7e', hat: '#232b2d' },
+export function SpeakerPortrait({ id, size = 56 }: { id: PortraitId; size?: number }) {
+  const palette: Record<
+    PortraitId,
+    { bg: string; robe: string; accent: string; hat: string; style: 'crown' | 'cap' | 'scholar' | 'plume' | 'helm' }
+  > = {
+    caocao: { bg: '#263a5c', robe: '#1d3252', accent: '#d4af37', hat: '#1e1b18', style: 'crown' },
+    guojia: { bg: '#304966', robe: '#2b4c7e', accent: '#e5d0a1', hat: '#3a2c22', style: 'cap' },
+    xuyou: { bg: '#474352', robe: '#595061', accent: '#d4af37', hat: '#2c2530', style: 'cap' },
+    zhouyu: { bg: '#6e2524', robe: '#a62c2b', accent: '#f2c968', hat: '#2b1815', style: 'plume' },
+    zhugeliang: { bg: '#2e4a47', robe: '#efe6d5', accent: '#2b4c7e', hat: '#232b2d', style: 'scholar' },
+    zhangliao: { bg: '#253f63', robe: '#2b4c7e', accent: '#d4af37', hat: '#2b241f', style: 'helm' },
+    xuchu: { bg: '#3a322c', robe: '#2b4c7e', accent: '#e6b84c', hat: '#26201c', style: 'helm' },
+    huanggai: { bg: '#663422', robe: '#a62c2b', accent: '#e6c27a', hat: '#2e221b', style: 'helm' },
+    zhaoyun: { bg: '#2c4c5c', robe: '#e8e2d5', accent: '#2b4c7e', hat: '#363c42', style: 'plume' },
+    yuanshao: { bg: '#6e2626', robe: '#a62c2b', accent: '#f2c968', hat: '#2b1a16', style: 'crown' },
+    yanliang: { bg: '#5e2323', robe: '#8f2423', accent: '#e5b95c', hat: '#261b18', style: 'helm' },
+    wenchou: { bg: '#5c2c24', robe: '#942926', accent: '#d4af37', hat: '#241b17', style: 'plume' },
+    zhanghe: { bg: '#4f2c36', robe: '#8c2828', accent: '#e5d0a1', hat: '#2c2023', style: 'helm' },
+    caimao: { bg: '#283e4d', robe: '#2b4c7e', accent: '#d4af37', hat: '#1f262e', style: 'cap' },
+    xiahoudun: { bg: '#2a3348', robe: '#243c63', accent: '#d94826', hat: '#1f1c1b', style: 'helm' },
+    xuhuang: { bg: '#2d3a4a', robe: '#2c4970', accent: '#e5d0a1', hat: '#26221e', style: 'helm' },
+    caoren: { bg: '#233247', robe: '#1d3252', accent: '#d4af37', hat: '#1e1b18', style: 'plume' },
   };
   const p = palette[id];
+  const hasBeard =
+    id === 'caocao' || id === 'yuanshao' || id === 'huanggai' || id === 'caoren' || id === 'xuchu';
+  const hasGoatee = id === 'xuyou' || id === 'zhugeliang' || id === 'caimao';
   return (
     <svg
       width={size}
@@ -235,42 +256,51 @@ export function SpeakerPortrait({ id, size = 56 }: { id: StorySpeakerId; size?: 
       <path d="M25 43 L32 54 L39 43" fill="none" stroke={p.accent} strokeWidth="2.4" strokeLinecap="round" />
       {/* Face */}
       <ellipse cx="32" cy="31" rx="10" ry="11.5" fill="#f0d5b5" stroke="#3a2819" strokeWidth="1.4" />
-      {/* Hair / beard silhouette */}
-      {id === 'caocao' && (
-        <path d="M24 34 Q32 46 40 34 Q38 44 32 46 Q26 44 24 34 Z" fill="#231f20" />
+      {hasBeard && (
+        <path d="M24 34 Q32 46 40 34 Q38 44 32 46 Q26 44 24 34 Z" fill={id === 'huanggai' ? '#7a7570' : '#231f20'} />
       )}
-      {id === 'xuyou' && (
-        <path d="M29 39 Q32 47 35 39" fill="#2c2530" />
-      )}
+      {hasGoatee && <path d="M29 39 Q32 47 35 39" fill="#2c2530" />}
       {id === 'zhugeliang' && (
         <>
-          <path d="M29 39 Q32 47 35 39" fill="#231f20" />
-          {/* Feather fan peeking out */}
           <path d="M40 58 Q54 44 50 32 Q42 38 38 54 Z" fill="#faf4e8" stroke="#5a4307" strokeWidth="1.2" />
           <line x1="40" y1="58" x2="47" y2="38" stroke="#8a6815" strokeWidth="1.2" />
         </>
       )}
-      {/* Eyes */}
+      {/* Eyes (Xiahoudun wears his iconic eyepatch) */}
       <circle cx="28.5" cy="30" r="1.2" fill="#231f20" />
-      <circle cx="35.5" cy="30" r="1.2" fill="#231f20" />
-      {/* Distinct headwear */}
-      {id === 'caocao' && (
+      {id === 'xiahoudun' ? (
+        <>
+          <line x1="22" y1="26" x2="42" y2="34" stroke="#1e1b18" strokeWidth="1.4" />
+          <circle cx="35.5" cy="30" r="2.6" fill="#1e1b18" />
+        </>
+      ) : (
+        <circle cx="35.5" cy="30" r="1.2" fill="#231f20" />
+      )}
+      {/* Distinct headwear by archetype */}
+      {p.style === 'crown' && (
         <path d="M20 22 L23 10 L41 10 L44 22 Z" fill={p.hat} stroke={p.accent} strokeWidth="1.6" />
       )}
-      {id === 'zhouyu' && (
+      {p.style === 'plume' && (
         <>
           <path d="M21 22 Q32 10 43 22 Z" fill={p.hat} stroke={p.accent} strokeWidth="1.6" />
           <circle cx="32" cy="14" r="3" fill={p.accent} />
           <path d="M35 12 Q44 6 48 16" fill="none" stroke="#d94826" strokeWidth="2.5" strokeLinecap="round" />
         </>
       )}
-      {id === 'zhugeliang' && (
+      {p.style === 'scholar' && (
         <path d="M21 23 L24 9 Q32 6 40 9 L43 23 Q32 19 21 23 Z" fill={p.hat} stroke="#e5d0a1" strokeWidth="1.2" />
       )}
-      {(id === 'guojia' || id === 'xuyou') && (
+      {p.style === 'cap' && (
         <>
           <path d="M21 23 Q32 11 43 23 Z" fill={p.hat} stroke={p.accent} strokeWidth="1.2" />
           <line x1="20" y1="16" x2="44" y2="16" stroke={p.accent} strokeWidth="1.6" strokeLinecap="round" />
+        </>
+      )}
+      {p.style === 'helm' && (
+        <>
+          <path d="M20 23 Q21 10 32 9 Q43 10 44 23 Z" fill={p.hat} stroke={p.accent} strokeWidth="1.5" />
+          <polygon points="32,3 35,10 29,10" fill={p.accent} />
+          <line x1="19" y1="22.5" x2="45" y2="22.5" stroke={p.accent} strokeWidth="1.6" strokeLinecap="round" />
         </>
       )}
       <circle cx="32" cy="32" r="30.5" fill="none" stroke="rgba(255,248,224,0.35)" strokeWidth="1" />

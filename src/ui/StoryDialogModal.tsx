@@ -51,7 +51,7 @@ function CornerOrnaments() {
   );
 }
 
-function ScrollFrame({ children, maxWidth = 'max-w-[540px]' }: { children: ReactNode; maxWidth?: string }) {
+export function ScrollFrame({ children, maxWidth = 'max-w-[540px]' }: { children: ReactNode; maxWidth?: string }) {
   return (
     <div className={`animate-paper-unfold relative w-full ${maxWidth}`}>
       <ScrollRoller position="top" />

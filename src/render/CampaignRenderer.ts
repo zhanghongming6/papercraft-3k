@@ -1457,6 +1457,11 @@ export class CampaignRenderer {
     fitShadow(this.lights, this.focusVec);
   }
 
+  focusOn(x: number, z: number): void {
+    this.desiredTargetX = Math.max(-46, Math.min(46, x));
+    this.desiredTargetZ = Math.max(-38, Math.min(38, z));
+  }
+
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (enabled) {
