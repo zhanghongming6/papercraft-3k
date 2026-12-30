@@ -1,6 +1,15 @@
+import type { DeployPresetId } from '../core/battle/BattleWorld';
 import { FORMATION_CONFIGS, FORMATION_ORDER, isFormationAllowed } from '../core/data/formations';
 import { UNIT_GENERAL, type UnitType } from '../core/data/units';
+import { BATTLE_THEME_LABELS } from '../render/SceneManager';
 import { useGameStore } from '../store/useGameStore';
+
+const DEPLOY_PRESETS: { id: DeployPresetId; label: string; title: string }[] = [
+  { id: 'balanced', label: '衡阵', title: '盾前枪后弓殿，骑兵分守两翼' },
+  { id: 'flank', label: '包抄', title: '中军稳守拒马，双翼锋矢骑兵前压包抄' },
+  { id: 'turtle', label: '固守', title: '龟甲拒马紧凑结阵，武将光环全覆盖' },
+  { id: 'wedge_rush', label: '锋矢', title: '骑兵居中锋矢突击，步军随后推进' },
+];
 
 const UNIT_BADGE: Record<UnitType, string> = {
   0: '盾',
@@ -34,6 +43,8 @@ export function BattleHUD() {
   const duelBanner = useGameStore((s) => s.duelBanner);
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
   const battleOrigin = useGameStore((s) => s.battleOrigin);
+  const battleTitle = useGameStore((s) => s.battleTitle);
+  const battleTheme = useGameStore((s) => s.battleTheme);
   const returnToCampaign = useGameStore((s) => s.campaignActions.returnToCampaign);
   const actions = useGameStore((s) => s.actions);
 
@@ -49,7 +60,10 @@ export function BattleHUD() {
       {/* Top-left compact performance badge & settings button */}
       <div className="fixed left-3 top-3 flex flex-col gap-1.5">
         <div className="pointer-events-none rounded border border-[#231f20]/25 bg-[#f2e8d5]/85 px-2.5 py-1.5 text-[11px] tabular-nums text-[#231f20]/85 shadow-sm backdrop-blur-[2px]">
-          <div className="font-semibold text-[#231f20]">纸艺三国：官渡</div>
+          <div className="font-semibold text-[#231f20]">{battleTitle}</div>
+          <div className="mt-0.5 text-[10px] text-[#231f20]/65">
+            {BATTLE_THEME_LABELS[battleTheme]}
+          </div>
           <div className="mt-0.5 flex gap-3">
             <span>FPS {fps}</span>
             <span>DC {drawCalls}</span>
@@ -123,6 +137,15 @@ export function BattleHUD() {
               >
                 全选
               </button>
+              <button
+                type="button"
+                disabled={selectedSquadIds.length === 0}
+                onClick={() => actions.rotateSelected(-Math.PI / 4)}
+                title="旋转选中部队朝向 (R 顺时针 / Shift+R 逆时针)"
+                className="cursor-pointer whitespace-nowrap rounded border border-[#231f20]/30 bg-[#efe3ca] px-2 py-1 font-medium text-[#231f20] transition hover:bg-[#e5d4b3] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                旋转 (R)
+              </button>
             </>
           ) : phase === 'fighting' ? (
             <>
@@ -164,6 +187,15 @@ export function BattleHUD() {
               </button>
               <button
                 type="button"
+                disabled={selectedSquadIds.length === 0}
+                onClick={actions.holdPosition}
+                title="停止移动与追击并原地列阵坚守 (H)"
+                className="cursor-pointer whitespace-nowrap rounded border border-[#231f20]/30 bg-[#efe3ca] px-2 py-1 font-medium text-[#231f20] transition hover:bg-[#e5d4b3] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                坚守 (H)
+              </button>
+              <button
+                type="button"
                 onClick={actions.retreatBattle}
                 className="cursor-pointer whitespace-nowrap rounded border border-[#a62c2b]/60 bg-[#f2e8d5] px-2 py-1 font-medium text-[#a62c2b] transition hover:bg-[#a62c2b]/10"
               >
@@ -172,6 +204,28 @@ export function BattleHUD() {
             </>
           ) : null}
         </div>
+
+        {phase === 'deploy' && (
+          <div className="flex flex-col items-center gap-1">
+            <div className="flex items-center gap-1 whitespace-nowrap rounded border border-[#231f20]/25 bg-[#f2e8d5]/90 px-2 py-1 text-[11px] shadow-sm backdrop-blur-[2px]">
+              <span className="mr-0.5 font-semibold text-[#231f20]/70">一键布阵</span>
+              {DEPLOY_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  title={p.title}
+                  onClick={() => actions.applyDeployPreset(p.id)}
+                  className="cursor-pointer whitespace-nowrap rounded border border-[#231f20]/25 bg-[#faf4e8] px-2 py-0.5 font-medium text-[#231f20] transition hover:border-[#2b4c7e] hover:bg-[#e5d4b3]"
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="pointer-events-none whitespace-nowrap rounded bg-[#231f20]/65 px-2.5 py-0.5 text-[10px] text-[#f8f2e4]/95 shadow-sm">
+              右键点/拖布阵（默认面敌，Alt自由转向）· R旋转 · Esc取消拖阵
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Active Romance Duel banner */}
@@ -301,7 +355,11 @@ export function BattleHUD() {
                   type="button"
                   disabled={isDead}
                   onClick={(e) => actions.selectSquad(sq.id, e.shiftKey)}
-                  onDoubleClick={() => actions.focusSquad(sq.id)}
+                  onDoubleClick={() => {
+                    actions.selectUnitType(sq.unitType, false);
+                    actions.focusSquad(sq.id);
+                  }}
+                  title="单击选中 / 双击选同兵种并聚焦 / 快捷键 1-5"
                   className={`relative flex w-[68px] shrink-0 flex-col rounded border px-1.5 py-1 text-left transition ${
                     isDead
                       ? 'cursor-default border-[#231f20]/15 bg-[#d9ccb2]/60 opacity-45'

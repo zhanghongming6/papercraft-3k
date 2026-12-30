@@ -1320,6 +1320,7 @@ export class PaperPost {
       fragmentShader: COMMON + 'void main(){ float c = coc( vUv ) / max( uDof2.x, 1.0 ); float s = mix( vUv.y - uDof.x, ( viewDepth( vUv ) - uDof.y ) / uDof.y * uKD, uDof2.w ); gl_FragColor = vec4( s > 0.0 ? c : 0.0, s < 0.0 ? c : 0.0, 0.0, 1.0 ) + vec4( texture2D( tColor, vUv ).rgb * 0.25, 0.0 ); }',
     });
     this.view = 0;
+    this.lastSceneDrawCalls = 0;
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.dof);
     this.quad.frustumCulled = false;
@@ -1382,6 +1383,7 @@ export class PaperPost {
     g.uTime.value = time;
     renderer.setRenderTarget(this.rtScene);
     renderer.render(scene, camera);
+    this.lastSceneDrawCalls = renderer.info.render.calls;
     if (this.view === 1) { this.quad.material = this.debug; renderer.setRenderTarget(null); renderer.render(this.quad, this.quadCam); return; }
     this.quad.material = this.dof;
     renderer.setRenderTarget(this.rtDof);

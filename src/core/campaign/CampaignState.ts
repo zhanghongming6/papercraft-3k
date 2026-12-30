@@ -75,6 +75,33 @@ export interface BattleOutcomeWriteback {
 
 export type CampaignEnding = null | 'victory' | 'defeat';
 
+export type CampaignEventId = 'baima' | 'xuyou' | 'wuchao';
+
+export interface CampaignSaveData {
+  version: 1;
+  turn: number;
+  resources: Record<Faction, { gold: number; grain: number }>;
+  nodes: Array<{
+    id: number;
+    owner: Faction | null;
+    revealed: boolean;
+    fortified: boolean;
+    grainIncome: number;
+    isFoodSource: boolean;
+    tag: string;
+  }>;
+  legions: CampaignLegion[];
+  selectedNodeId: number | null;
+  selectedLegionId: string | null;
+  wuchaoBurned: boolean;
+  guanduFortified: boolean;
+  yuanYanliangDebuffTurns: number;
+  slainGenerals: GeneralId[];
+  eventsTriggered: { baima: boolean; xuyou: boolean; wuchao: boolean };
+  activeEventId: CampaignEventId | null;
+  lastLog: string;
+}
+
 export interface ReachableTargetSummary {
   nodeId: number;
   name: string;
@@ -796,5 +823,221 @@ export class CampaignState {
     } else if ((xuchang && xuchang.owner === 1) || caoLegions.length === 0) {
       this.ending = 'defeat';
     }
+  }
+
+  serialize(): CampaignSaveData {
+    const rawEventId = this.activeEvent?.id;
+    const activeEventId: CampaignEventId | null =
+      rawEventId === 'baima' || rawEventId === 'xuyou' || rawEventId === 'wuchao'
+        ? rawEventId
+        : null;
+
+    return {
+      version: 1,
+      turn: this.turn,
+      resources: {
+        0: { gold: this.resources[0].gold, grain: this.resources[0].grain },
+        1: { gold: this.resources[1].gold, grain: this.resources[1].grain },
+      },
+      nodes: this.nodes.map((n) => ({
+        id: n.id,
+        owner: n.owner,
+        revealed: n.revealed,
+        fortified: n.fortified,
+        grainIncome: n.grainIncome,
+        isFoodSource: n.isFoodSource,
+        tag: n.tag,
+      })),
+      legions: this.legions.map((l) => ({
+        id: l.id,
+        name: l.name,
+        faction: l.faction,
+        nodeId: l.nodeId,
+        movesLeft: l.movesLeft,
+        forcedMarchUsed: l.forcedMarchUsed,
+        inSupply: l.inSupply,
+        units: l.units.map((u) => ({
+          unitType: u.unitType,
+          count: u.count,
+          maxCount: u.maxCount,
+        })),
+        generals: [...l.generals],
+      })),
+      selectedNodeId: this.selectedNodeId,
+      selectedLegionId: this.selectedLegionId,
+      wuchaoBurned: this.wuchaoBurned,
+      guanduFortified: this.guanduFortified,
+      yuanYanliangDebuffTurns: this.yuanYanliangDebuffTurns,
+      slainGenerals: Array.from(this.slainGenerals),
+      eventsTriggered: { ...this.eventsTriggered },
+      activeEventId,
+      lastLog: this.lastLog,
+    };
+  }
+
+  hydrate(raw: unknown): boolean {
+    if (!raw || typeof raw !== 'object') {
+      this.reset();
+      return false;
+    }
+    const d = raw as Record<string, unknown>;
+    const res = d.resources as Record<string, { gold?: unknown; grain?: unknown }> | undefined;
+    const r0 = res?.[0];
+    const r1 = res?.[1];
+    const nodes = d.nodes;
+    const legions = d.legions;
+    if (
+      d.version !== 1 ||
+      typeof d.turn !== 'number' ||
+      !Number.isFinite(d.turn) ||
+      d.turn < 1 ||
+      !r0 ||
+      !r1 ||
+      typeof r0.gold !== 'number' ||
+      !Number.isFinite(r0.gold) ||
+      typeof r0.grain !== 'number' ||
+      !Number.isFinite(r0.grain) ||
+      typeof r1.gold !== 'number' ||
+      !Number.isFinite(r1.gold) ||
+      typeof r1.grain !== 'number' ||
+      !Number.isFinite(r1.grain) ||
+      !Array.isArray(nodes) ||
+      nodes.length === 0 ||
+      !Array.isArray(legions) ||
+      legions.length === 0
+    ) {
+      this.reset();
+      return false;
+    }
+
+    this.reset();
+    this.turn = Math.max(1, Math.floor(d.turn));
+    this.resources = {
+      0: { gold: Math.max(0, Math.floor(r0.gold)), grain: Math.max(0, Math.floor(r0.grain)) },
+      1: { gold: Math.max(0, Math.floor(r1.gold)), grain: Math.max(0, Math.floor(r1.grain)) },
+    };
+
+    const nodeById = new Map<number, MapNodeState>();
+    for (let i = 0; i < this.nodes.length; i++) {
+      nodeById.set(this.nodes[i].id, this.nodes[i]);
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const sn = nodes[i] as Record<string, unknown>;
+      if (!sn || typeof sn !== 'object' || typeof sn.id !== 'number') continue;
+      const target = nodeById.get(sn.id);
+      if (!target) continue;
+      if (sn.owner === 0 || sn.owner === 1 || sn.owner === null) target.owner = sn.owner;
+      if (typeof sn.revealed === 'boolean') target.revealed = sn.revealed;
+      if (typeof sn.fortified === 'boolean') target.fortified = sn.fortified;
+      if (typeof sn.grainIncome === 'number' && Number.isFinite(sn.grainIncome)) {
+        target.grainIncome = Math.max(0, Math.floor(sn.grainIncome));
+      }
+      if (typeof sn.isFoodSource === 'boolean') target.isFoodSource = sn.isFoodSource;
+      if (typeof sn.tag === 'string') target.tag = sn.tag;
+    }
+
+    const restoredLegions: CampaignLegion[] = [];
+    for (let i = 0; i < legions.length; i++) {
+      const sl = legions[i] as Record<string, unknown>;
+      if (
+        !sl ||
+        typeof sl !== 'object' ||
+        typeof sl.id !== 'string' ||
+        typeof sl.name !== 'string' ||
+        (sl.faction !== 0 && sl.faction !== 1) ||
+        typeof sl.nodeId !== 'number' ||
+        !nodeById.has(sl.nodeId) ||
+        !Array.isArray(sl.units)
+      ) {
+        continue;
+      }
+      const units: LegionUnit[] = [];
+      for (let u = 0; u < sl.units.length; u++) {
+        const su = sl.units[u] as Record<string, unknown>;
+        if (
+          !su ||
+          typeof su !== 'object' ||
+          (su.unitType !== 0 && su.unitType !== 1 && su.unitType !== 2 && su.unitType !== 3) ||
+          typeof su.count !== 'number' ||
+          !Number.isFinite(su.count) ||
+          typeof su.maxCount !== 'number' ||
+          !Number.isFinite(su.maxCount)
+        ) {
+          continue;
+        }
+        const count = Math.max(1, Math.floor(su.count));
+        const maxCount = Math.max(count, Math.floor(su.maxCount));
+        units.push({ unitType: su.unitType, count, maxCount });
+      }
+      if (units.length === 0) continue;
+      const generals = Array.isArray(sl.generals)
+        ? (sl.generals.filter((g) => typeof g === 'string') as GeneralId[])
+        : [];
+      restoredLegions.push({
+        id: sl.id,
+        name: sl.name,
+        faction: sl.faction,
+        nodeId: sl.nodeId,
+        movesLeft: typeof sl.movesLeft === 'number' && sl.movesLeft > 0 ? Math.floor(sl.movesLeft) : 0,
+        forcedMarchUsed: Boolean(sl.forcedMarchUsed),
+        inSupply: Boolean(sl.inSupply),
+        units,
+        generals,
+      });
+    }
+
+    if (restoredLegions.length === 0) {
+      this.reset();
+      return false;
+    }
+    this.legions = restoredLegions;
+
+    this.wuchaoBurned = Boolean(d.wuchaoBurned);
+    this.guanduFortified = Boolean(d.guanduFortified);
+    this.yuanYanliangDebuffTurns =
+      typeof d.yuanYanliangDebuffTurns === 'number' && Number.isFinite(d.yuanYanliangDebuffTurns)
+        ? Math.max(0, Math.floor(d.yuanYanliangDebuffTurns))
+        : 0;
+    this.slainGenerals.clear();
+    if (Array.isArray(d.slainGenerals)) {
+      for (let i = 0; i < d.slainGenerals.length; i++) {
+        if (typeof d.slainGenerals[i] === 'string') {
+          this.slainGenerals.add(d.slainGenerals[i] as GeneralId);
+        }
+      }
+    }
+    if (d.eventsTriggered && typeof d.eventsTriggered === 'object') {
+      const et = d.eventsTriggered as Record<string, unknown>;
+      this.eventsTriggered = {
+        baima: Boolean(et.baima),
+        xuyou: Boolean(et.xuyou),
+        wuchao: Boolean(et.wuchao),
+      };
+    }
+
+    if (d.activeEventId === 'baima') this.activeEvent = createBaimaEvent();
+    else if (d.activeEventId === 'xuyou') this.activeEvent = createXuyouEvent();
+    else if (d.activeEventId === 'wuchao') this.activeEvent = createWuchaoBurnedEvent();
+    else this.activeEvent = null;
+
+    this.selectedNodeId =
+      typeof d.selectedNodeId === 'number' && nodeById.has(d.selectedNodeId)
+        ? d.selectedNodeId
+        : this.nodes[0]?.id ?? null;
+
+    const savedLegId = typeof d.selectedLegionId === 'string' ? d.selectedLegionId : null;
+    const matchedLeg = this.legions.find(
+      (l) => l.id === savedLegId && l.faction === 0 && l.units.length > 0
+    );
+    const fallbackLeg = this.legions.find((l) => l.faction === 0 && l.units.length > 0);
+    this.selectedLegionId = matchedLeg ? matchedLeg.id : fallbackLeg ? fallbackLeg.id : null;
+
+    if (typeof d.lastLog === 'string') this.lastLog = d.lastLog;
+    this.pendingBattle = null;
+    this.forcedMarchArmed = false;
+
+    this.refreshSupply();
+    this.checkEnding();
+    return true;
   }
 }

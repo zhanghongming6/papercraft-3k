@@ -2,7 +2,14 @@ import * as THREE from 'three';
 import { DEPLOY_MIN_Z, getTerrainHeight, type BattleWorld } from '../core/battle/BattleWorld';
 import { MAX_SOLDIERS } from '../core/battle/SoldierStore';
 import { computePreviewSlots, issueAttackOrder, issueMoveOrder } from '../core/battle/SquadSystem';
-import { FACTION_CAO, FACTION_YUAN, UNIT_CAVALRY, UNIT_SHIELD, UNIT_SPEAR } from '../core/data/units';
+import {
+  FACTION_CAO,
+  FACTION_YUAN,
+  UNIT_CAVALRY,
+  UNIT_SHIELD,
+  UNIT_SPEAR,
+  type UnitType,
+} from '../core/data/units';
 import type { BattleRenderer } from './BattleRenderer';
 import type { CameraInputState, SceneManager } from './SceneManager';
 
@@ -22,6 +29,9 @@ export interface InputCallbacks {
   onTogglePause: () => void;
   onSelectAll?: () => void;
   onOrderCharge?: () => void;
+  onSelectUnitType?: (unitType: UnitType, additive: boolean) => void;
+  onHoldPosition?: () => void;
+  onRotateSelected?: (deltaRad: number) => void;
   onUserGesture?: () => void;
   onOrderIssued?: () => void;
   onTutorialAction?: (action: TutorialAction) => void;
@@ -59,6 +69,8 @@ export class InputController {
   private rightDragging = false;
   private rightStartWorldX = 0;
   private rightStartWorldZ = 0;
+  private lastRightWorldX = 0;
+  private lastRightWorldZ = 0;
 
   constructor(
     sceneManager: SceneManager,
@@ -137,9 +149,59 @@ export class InputController {
     this.sceneManager.zoom(e.deltaY);
   };
 
+  private hideFormationPreview(): void {
+    this.battleRenderer.setFormationPreview(
+      false,
+      0,
+      this.previewSlotsXZ,
+      0,
+      this.previewCentersXZ,
+      this.previewFacings
+    );
+  }
+
+  private updateRightDragPreview(endX: number, endZ: number, altKey: boolean): void {
+    this.syncSelectedIdsBuffer();
+    const isDeploy = this.world.phase === 'deploy';
+    const minZ = isDeploy ? DEPLOY_MIN_Z : undefined;
+    const clampedStartZ = minZ !== undefined ? Math.max(minZ, this.rightStartWorldZ) : this.rightStartWorldZ;
+    const clampedEndZ = minZ !== undefined ? Math.max(minZ, endZ) : endZ;
+    const res = computePreviewSlots(
+      this.selectedIdsBuf,
+      this.world.squads,
+      this.rightStartWorldX,
+      clampedStartZ,
+      endX,
+      clampedEndZ,
+      this.previewSlotsXZ,
+      this.previewCentersXZ,
+      this.previewFacings,
+      minZ,
+      isDeploy && !altKey
+    );
+    this.battleRenderer.setFormationPreview(
+      true,
+      res.slotCount,
+      this.previewSlotsXZ,
+      res.squadCount,
+      this.previewCentersXZ,
+      this.previewFacings
+    );
+  }
+
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     this.callbacks.onUserGesture?.();
     if (!this.enabled) return;
+    if ((e.code === 'Escape' || e.key === 'Escape') && this.rightDragging) {
+      e.preventDefault();
+      this.rightDragging = false;
+      this.hideFormationPreview();
+      return;
+    }
+    if (this.rightDragging && (e.key === 'Alt' || e.code === 'AltLeft' || e.code === 'AltRight')) {
+      this.updateRightDragPreview(this.lastRightWorldX, this.lastRightWorldZ, true);
+      return;
+    }
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) {
@@ -161,11 +223,44 @@ export class InputController {
       }
       return;
     }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      const unitMap: Record<string, UnitType> = {
+        Digit1: 0,
+        Digit2: 1,
+        Digit3: 2,
+        Digit4: 3,
+        Digit5: 4,
+      };
+      if (e.code in unitMap) {
+        e.preventDefault();
+        if (!e.repeat) {
+          this.callbacks.onSelectUnitType?.(unitMap[e.code], e.shiftKey);
+        }
+        return;
+      }
+      if (e.code === 'KeyH') {
+        e.preventDefault();
+        if (!e.repeat) {
+          this.callbacks.onHoldPosition?.();
+        }
+        return;
+      }
+      if (e.code === 'KeyR') {
+        e.preventDefault();
+        if (!e.repeat) {
+          this.callbacks.onRotateSelected?.(e.shiftKey ? Math.PI / 4 : -Math.PI / 4);
+        }
+        return;
+      }
+    }
     this.keys.add(e.code);
   };
 
   private readonly onKeyUp = (e: KeyboardEvent): void => {
     this.keys.delete(e.code);
+    if (this.rightDragging && (e.key === 'Alt' || e.code === 'AltLeft' || e.code === 'AltRight')) {
+      this.updateRightDragPreview(this.lastRightWorldX, this.lastRightWorldZ, false);
+    }
   };
 
   private readonly onPointerDown = (e: PointerEvent): void => {
@@ -182,6 +277,9 @@ export class InputController {
         this.rightDragging = true;
         this.rightStartWorldX = this.hitPoint.x;
         this.rightStartWorldZ = this.hitPoint.z;
+        this.lastRightWorldX = this.hitPoint.x;
+        this.lastRightWorldZ = this.hitPoint.z;
+        this.updateRightDragPreview(this.hitPoint.x, this.hitPoint.z, e.altKey);
       }
     }
   };
@@ -203,30 +301,9 @@ export class InputController {
 
     if (this.rightDragging) {
       if (this.raycastGround(e.clientX, e.clientY)) {
-        this.syncSelectedIdsBuffer();
-        const minZ = this.world.phase === 'deploy' ? DEPLOY_MIN_Z : undefined;
-        const clampedStartZ = minZ !== undefined ? Math.max(minZ, this.rightStartWorldZ) : this.rightStartWorldZ;
-        const clampedEndZ = minZ !== undefined ? Math.max(minZ, this.hitPoint.z) : this.hitPoint.z;
-        const res = computePreviewSlots(
-          this.selectedIdsBuf,
-          this.world.squads,
-          this.rightStartWorldX,
-          clampedStartZ,
-          this.hitPoint.x,
-          clampedEndZ,
-          this.previewSlotsXZ,
-          this.previewCentersXZ,
-          this.previewFacings,
-          minZ
-        );
-        this.battleRenderer.setFormationPreview(
-          true,
-          res.slotCount,
-          this.previewSlotsXZ,
-          res.squadCount,
-          this.previewCentersXZ,
-          this.previewFacings
-        );
+        this.lastRightWorldX = this.hitPoint.x;
+        this.lastRightWorldZ = this.hitPoint.z;
+        this.updateRightDragPreview(this.hitPoint.x, this.hitPoint.z, e.altKey);
       }
     }
   };
@@ -245,14 +322,7 @@ export class InputController {
 
     if (e.button === 2 && this.rightDragging) {
       this.rightDragging = false;
-      this.battleRenderer.setFormationPreview(
-        false,
-        0,
-        this.previewSlotsXZ,
-        0,
-        this.previewCentersXZ,
-        this.previewFacings
-      );
+      this.hideFormationPreview();
       if (this.raycastGround(e.clientX, e.clientY)) {
         this.syncSelectedIdsBuffer();
         const dragDist = Math.hypot(
@@ -299,7 +369,7 @@ export class InputController {
           clampedStartZ,
           this.hitPoint.x,
           clampedEndZ,
-          { minZ, snapImmediate: isDeploy }
+          { minZ, snapImmediate: isDeploy, preferNorthFacing: isDeploy && !e.altKey }
         );
         const mx = (this.rightStartWorldX + this.hitPoint.x) * 0.5;
         const mz = (clampedStartZ + clampedEndZ) * 0.5;

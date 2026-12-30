@@ -1,15 +1,16 @@
 import { create } from 'zustand';
-import type { ArmyScale, BattlePhase, BattleReportData } from '../core/battle/BattleWorld';
+import type { ArmyScale, BattlePhase, BattleReportData, DeployPresetId } from '../core/battle/BattleWorld';
 import type {
   CampaignEnding,
   CampaignLegion,
+  CampaignSaveData,
   MapNodeState,
   NodeAttackerOption,
   ReachableTargetSummary,
 } from '../core/campaign/CampaignState';
 import type { CampaignEventModalData } from '../core/campaign/EventSystem';
 import type { FormationType, UnitType } from '../core/data/units';
-import type { ShadowQuality } from '../render/SceneManager';
+import type { BattleThemeId, ShadowQuality } from '../render/SceneManager';
 
 export type SceneMode = 'campaign' | 'battle';
 export type BattleOrigin = 'campaign' | 'sandbox';
@@ -116,6 +117,10 @@ export interface BattleActions {
   setFormation: (formation: FormationType) => void;
   selectSquad: (id: number, additive: boolean) => void;
   selectAllSquads: () => void;
+  selectUnitType: (unitType: UnitType, additive: boolean) => void;
+  holdPosition: () => void;
+  applyDeployPreset: (preset: DeployPresetId) => void;
+  rotateSelected: (deltaRad: number) => void;
   orderAllAttack: () => void;
   focusSquad: (id: number) => void;
   castGeneralSkill: () => void;
@@ -145,6 +150,33 @@ export interface BattleSnapshot {
 
 const SETTINGS_KEY = 'papercraft3k_settings_v2';
 const TUTORIAL_KEY = 'papercraft3k_tutorial_v1';
+const CAMPAIGN_SAVE_KEY = 'papercraft3k_campaign_v1';
+
+export function loadCampaignSave(): unknown | null {
+  try {
+    const raw = localStorage.getItem(CAMPAIGN_SAVE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCampaignSave(data: CampaignSaveData): void {
+  try {
+    localStorage.setItem(CAMPAIGN_SAVE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearCampaignSave(): void {
+  try {
+    localStorage.removeItem(CAMPAIGN_SAVE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const DEFAULT_SETTINGS: GameSettings = {
   armyScale: 1,
@@ -212,6 +244,7 @@ interface GameStoreState extends BattleSnapshot {
   sceneMode: SceneMode;
   battleOrigin: BattleOrigin;
   battleTitle: string;
+  battleTheme: BattleThemeId;
   campaign: CampaignSnapshot;
   settings: GameSettings;
   settingsOpen: boolean;
@@ -220,7 +253,7 @@ interface GameStoreState extends BattleSnapshot {
   campaignActions: CampaignActions;
   setActions: (actions: BattleActions) => void;
   setCampaignActions: (actions: CampaignActions) => void;
-  setSceneMode: (mode: SceneMode, origin?: BattleOrigin, title?: string) => void;
+  setSceneMode: (mode: SceneMode, origin?: BattleOrigin, title?: string, theme?: BattleThemeId) => void;
   syncSnapshot: (snap: BattleSnapshot) => void;
   syncCampaign: (snap: CampaignSnapshot) => void;
   setSettingsOpen: (open: boolean) => void;
@@ -234,6 +267,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   sceneMode: 'campaign',
   battleOrigin: 'campaign',
   battleTitle: '官渡之战',
+  battleTheme: 'plains',
   phase: 'deploy',
   paused: false,
   timeScale: 1,
@@ -280,6 +314,10 @@ export const useGameStore = create<GameStoreState>((set) => ({
     setFormation: noop,
     selectSquad: noop,
     selectAllSquads: noop,
+    selectUnitType: noop,
+    holdPosition: noop,
+    applyDeployPreset: noop,
+    rotateSelected: noop,
     orderAllAttack: noop,
     focusSquad: noop,
     castGeneralSkill: noop,
@@ -301,11 +339,12 @@ export const useGameStore = create<GameStoreState>((set) => ({
   },
   setActions: (actions) => set({ actions }),
   setCampaignActions: (campaignActions) => set({ campaignActions }),
-  setSceneMode: (sceneMode, origin, title) =>
+  setSceneMode: (sceneMode, origin, title, theme) =>
     set((s) => ({
       sceneMode,
       battleOrigin: origin ?? s.battleOrigin,
       battleTitle: title ?? s.battleTitle,
+      battleTheme: theme ?? s.battleTheme,
     })),
   syncSnapshot: (snap) => set(snap),
   syncCampaign: (campaign) => set({ campaign }),

@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { BattleWorld } from './core/battle/BattleWorld';
 import { CampaignState, type BattleLaunchConfig } from './core/campaign/CampaignState';
 import { GENERAL_CONFIGS, type GeneralId } from './core/data/generals';
-import { FACTION_CAO, UNIT_GENERAL, getUnitConfig } from './core/data/units';
+import { FACTION_CAO, UNIT_GENERAL, getUnitConfig, type UnitType } from './core/data/units';
 import { AudioManager } from './render/AudioManager';
 import { BattleFX } from './render/BattleFX';
 import { BattleRenderer } from './render/BattleRenderer';
 import { CampaignRenderer } from './render/CampaignRenderer';
 import { InputController, type MarqueeRect } from './render/InputController';
-import { SceneManager, type CameraInputState } from './render/SceneManager';
+import { SceneManager, getBattleThemeForNode, type CameraInputState } from './render/SceneManager';
 import {
+  clearCampaignSave,
+  loadCampaignSave,
+  saveCampaignSave,
   useGameStore,
   type CampaignSnapshot,
   type DuelBannerHUD,
@@ -178,6 +181,13 @@ export default function App() {
     const initialSettings = useGameStore.getState().settings;
     const world = new BattleWorld(initialSettings.armyScale);
     const campaign = new CampaignState();
+    const savedCampaign = loadCampaignSave();
+    if (savedCampaign) {
+      campaign.hydrate(savedCampaign);
+    }
+    const persistCampaign = () => {
+      saveCampaignSave(campaign.serialize());
+    };
     const sceneManager = new SceneManager(container);
     sceneManager.setShadowQuality(initialSettings.shadowQuality);
     sceneManager.setTiltShift(initialSettings.tiltShift);
@@ -192,6 +202,7 @@ export default function App() {
     const audioManager = new AudioManager();
     audioManager.setVolume(initialSettings.volume);
     audioManager.setMuted(initialSettings.muted);
+    audioManager.setAmbientMode('campaign');
 
     worldRef.current = world;
     sceneManagerRef.current = sceneManager;
@@ -214,6 +225,8 @@ export default function App() {
       audioManager.unlock();
       audioManager.playWarDrum();
       audioManager.playPaperFold();
+      const theme = getBattleThemeForNode(cfg.nodeId);
+      sceneManager.setBattleTheme(theme);
       world.initFromCampaign(cfg);
       battleRenderer.bindWorld(world);
       battleRenderer.triggerPopUpTransition();
@@ -222,7 +235,9 @@ export default function App() {
       activeMode = 'battle';
       campaignRenderer.setEnabled(false);
       inputController.setEnabled(true);
-      useGameStore.getState().setSceneMode('battle', 'campaign', cfg.title);
+      audioManager.setAmbientMode('battle');
+      audioManager.setAmbientPaused(false);
+      useGameStore.getState().setSceneMode('battle', 'campaign', cfg.title, theme);
       pushBattleSnapshot();
     };
 
@@ -245,6 +260,7 @@ export default function App() {
             audioManager.playPaperFold();
             const battleCfg = campaign.moveSelectedLegion(nodeId);
             triggerFireBurstIfNeeded();
+            persistCampaign();
             if (battleCfg) {
               launchCampaignBattle(battleCfg);
             } else {
@@ -259,6 +275,7 @@ export default function App() {
           if (clickedLeg && clickedLeg.faction === 0 && clickedLegionId !== campaign.selectedLegionId) {
             campaign.selectLegion(clickedLegionId);
             audioManager.playPaperFold();
+            persistCampaign();
             pushCampaignSnapshot();
             return;
           }
@@ -268,6 +285,7 @@ export default function App() {
         if (campaign.getLegionAtNode(nodeId, 0) && curLeg?.nodeId !== nodeId) {
           campaign.selectNode(nodeId);
           audioManager.playPaperFold();
+          persistCampaign();
           pushCampaignSnapshot();
           return;
         }
@@ -277,6 +295,7 @@ export default function App() {
           audioManager.playPaperFold();
           const battleCfg = campaign.moveSelectedLegion(nodeId);
           triggerFireBurstIfNeeded();
+          persistCampaign();
           if (battleCfg) {
             launchCampaignBattle(battleCfg);
           } else {
@@ -285,6 +304,7 @@ export default function App() {
         } else {
           campaign.selectNode(nodeId);
           audioManager.playPaperFold();
+          persistCampaign();
           pushCampaignSnapshot();
         }
       }
@@ -301,6 +321,7 @@ export default function App() {
       onTogglePause: () => {
         if (activeMode === 'battle') {
           world.togglePause();
+          audioManager.setAmbientPaused(world.paused || world.phase === 'ended');
           pushBattleSnapshot();
         }
       },
@@ -310,6 +331,36 @@ export default function App() {
           world.selectAllPlayerSquads();
           audioManager.playPaperFold();
           pushBattleSnapshot();
+        }
+      },
+      onSelectUnitType: (unitType: UnitType, additive: boolean) => {
+        if (activeMode === 'battle') {
+          audioManager.unlock();
+          if (world.selectSquadsByUnitType(unitType, additive) > 0) {
+            if (unitType === 0 || unitType === 1) {
+              useGameStore.getState().completeTutorialStep(1);
+            }
+            audioManager.playPaperFold();
+          }
+          pushBattleSnapshot();
+        }
+      },
+      onHoldPosition: () => {
+        if (activeMode === 'battle') {
+          audioManager.unlock();
+          if (world.holdSelectedSquads()) {
+            audioManager.playPaperFold();
+            pushBattleSnapshot();
+          }
+        }
+      },
+      onRotateSelected: (deltaRad: number) => {
+        if (activeMode === 'battle') {
+          audioManager.unlock();
+          if (world.rotateSelectedSquads(deltaRad)) {
+            audioManager.playPaperFold();
+            pushBattleSnapshot();
+          }
         }
       },
       onOrderCharge: () => {
@@ -344,6 +395,7 @@ export default function App() {
       },
       togglePause: () => {
         world.togglePause();
+        audioManager.setAmbientPaused(world.paused || world.phase === 'ended');
         pushBattleSnapshot();
       },
       setTimeScale: (scale) => {
@@ -370,6 +422,37 @@ export default function App() {
         audioManager.playPaperFold();
         pushBattleSnapshot();
       },
+      selectUnitType: (unitType, additive) => {
+        audioManager.unlock();
+        if (world.selectSquadsByUnitType(unitType, additive) > 0) {
+          if (unitType === 0 || unitType === 1) {
+            useGameStore.getState().completeTutorialStep(1);
+          }
+          audioManager.playPaperFold();
+        }
+        pushBattleSnapshot();
+      },
+      holdPosition: () => {
+        audioManager.unlock();
+        if (world.holdSelectedSquads()) {
+          audioManager.playPaperFold();
+          pushBattleSnapshot();
+        }
+      },
+      applyDeployPreset: (preset) => {
+        audioManager.unlock();
+        if (world.applyDeployPreset(preset)) {
+          audioManager.playPaperFold();
+          pushBattleSnapshot();
+        }
+      },
+      rotateSelected: (deltaRad) => {
+        audioManager.unlock();
+        if (world.rotateSelectedSquads(deltaRad)) {
+          audioManager.playPaperFold();
+          pushBattleSnapshot();
+        }
+      },
       orderAllAttack: () => {
         audioManager.unlock();
         if (world.orderAllAttack()) {
@@ -394,6 +477,7 @@ export default function App() {
       },
       retreatBattle: () => {
         world.retreatBattle();
+        audioManager.setAmbientPaused(true);
         pushBattleSnapshot();
       },
       restartBattle: () => {
@@ -404,6 +488,7 @@ export default function App() {
         battleRenderer.triggerPopUpTransition();
         battleFX.reset();
         sceneManager.jumpTo(0, 14);
+        audioManager.setAmbientPaused(false);
         pushBattleSnapshot();
       },
       applySettings: (partial: Partial<GameSettings>) => {
@@ -427,6 +512,7 @@ export default function App() {
       selectLegion: (legionId) => {
         campaign.selectLegion(legionId);
         audioManager.playPaperFold();
+        persistCampaign();
         pushCampaignSnapshot();
       },
       orderMoveOrAttack: (legionId, targetNodeId, useForcedMarch) => {
@@ -438,6 +524,7 @@ export default function App() {
           Boolean(useForcedMarch)
         );
         triggerFireBurstIfNeeded();
+        persistCampaign();
         if (battleCfg) {
           launchCampaignBattle(battleCfg);
         } else {
@@ -451,6 +538,7 @@ export default function App() {
       recruitUnit: (unitType) => {
         if (campaign.selectedLegionId && campaign.recruitUnit(campaign.selectedLegionId, unitType)) {
           audioManager.playWarDrum();
+          persistCampaign();
         }
         pushCampaignSnapshot();
       },
@@ -458,6 +546,7 @@ export default function App() {
         audioManager.unlock();
         audioManager.playPaperFold();
         const aiBattle = campaign.endTurn();
+        persistCampaign();
         if (aiBattle) {
           launchCampaignBattle(aiBattle);
         } else {
@@ -467,6 +556,7 @@ export default function App() {
       resolveEventChoice: (eventId, choiceId) => {
         audioManager.unlock();
         const battleCfg = campaign.handleEventChoice(eventId, choiceId);
+        persistCampaign();
         if (battleCfg) {
           launchCampaignBattle(battleCfg);
         } else {
@@ -478,6 +568,7 @@ export default function App() {
         audioManager.unlock();
         audioManager.playPaperFold();
         const latestSettings = useGameStore.getState().settings;
+        sceneManager.setBattleTheme('plains');
         world.setArmyScale(latestSettings.armyScale);
         world.restartBattle();
         battleRenderer.bindWorld(world);
@@ -487,23 +578,30 @@ export default function App() {
         activeMode = 'battle';
         campaignRenderer.setEnabled(false);
         inputController.setEnabled(true);
-        useGameStore.getState().setSceneMode('battle', 'sandbox', '沙盒演武');
+        audioManager.setAmbientMode('battle');
+        audioManager.setAmbientPaused(false);
+        useGameStore.getState().setSceneMode('battle', 'sandbox', '沙盒演武', 'plains');
         pushBattleSnapshot();
       },
       returnToCampaign: () => {
         if (useGameStore.getState().battleOrigin === 'campaign') {
           campaign.applyBattleOutcome(world.getCampaignOutcome());
           triggerFireBurstIfNeeded();
+          persistCampaign();
         }
         activeMode = 'campaign';
         campaignRenderer.setEnabled(true);
         inputController.setEnabled(false);
+        audioManager.setAmbientMode('campaign');
+        audioManager.setAmbientPaused(false);
         useGameStore.getState().setSceneMode('campaign');
         pushCampaignSnapshot();
       },
       restartCampaign: () => {
+        clearCampaignSave();
         campaign.reset();
         fireOverlayTimer = 0;
+        persistCampaign();
         pushCampaignSnapshot();
       },
     });
@@ -548,6 +646,9 @@ export default function App() {
         battleFX.handleEvent(ev);
       });
       battleFX.update(world, dt);
+      if (world.phase === 'ended') {
+        audioManager.setAmbientPaused(true);
+      }
       sceneManager.setCameraShake(battleFX.getShakeX(), battleFX.getShakeY());
       sceneManager.updateCamera(dt, camInput);
       battleRenderer.update(world, dt);
@@ -557,7 +658,7 @@ export default function App() {
       fpsFrames += 1;
       if (fpsAccumTime >= 0.5) {
         currentFps = Math.round(fpsFrames / fpsAccumTime);
-        currentDrawCalls = sceneManager.renderer.info.render.calls;
+        currentDrawCalls = sceneManager.getSceneDrawCalls();
         fpsAccumTime = 0;
         fpsFrames = 0;
       }

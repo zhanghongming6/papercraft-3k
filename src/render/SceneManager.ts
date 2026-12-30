@@ -11,6 +11,21 @@ import {
 } from './papercraft/paperkit-3d.js';
 
 export type ShadowQuality = 'off' | 'medium' | 'high';
+export type BattleThemeId = 'plains' | 'wuchao_night' | 'river_ford' | 'fortress';
+
+export const BATTLE_THEME_LABELS: Record<BattleThemeId, string> = {
+  plains: '原野昼战',
+  wuchao_night: '乌巢夜袭',
+  river_ford: '黄河渡口',
+  fortress: '要塞高台',
+};
+
+export function getBattleThemeForNode(nodeId?: number): BattleThemeId {
+  if (nodeId === 8) return 'wuchao_night';
+  if (nodeId === 4 || nodeId === 5 || nodeId === 6) return 'river_ford';
+  if (nodeId === 1 || nodeId === 2 || nodeId === 10) return 'fortress';
+  return 'plains';
+}
 
 export interface CameraInputState {
   forward: number;
@@ -80,9 +95,14 @@ function buildCurvedStandeeGeometry(w: number, h: number, bend: number): THREE.B
   return geo;
 }
 
-function paintBattlefieldGroundTexture(paperMaps: PaperTextureSet): THREE.CanvasTexture {
+function paintBattlefieldGroundTexture(
+  paperMaps: PaperTextureSet,
+  theme: BattleThemeId = 'plains'
+): THREE.CanvasTexture {
   const size = 1024;
-  const rand = seededRand(50119);
+  const rand = seededRand(
+    theme === 'wuchao_night' ? 50129 : theme === 'river_ford' ? 50139 : theme === 'fortress' ? 50149 : 50119
+  );
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -98,6 +118,18 @@ function paintBattlefieldGroundTexture(paperMaps: PaperTextureSet): THREE.Canvas
     g.fillRect(0, 0, size, size);
   }
 
+  // Theme wash tint on top of base Xuan paper
+  if (theme === 'wuchao_night') {
+    g.fillStyle = 'rgba(42, 46, 62, 0.56)';
+    g.fillRect(0, 0, size, size);
+  } else if (theme === 'river_ford') {
+    g.fillStyle = 'rgba(196, 212, 204, 0.24)';
+    g.fillRect(0, 0, size, size);
+  } else if (theme === 'fortress') {
+    g.fillStyle = 'rgba(194, 166, 122, 0.24)';
+    g.fillRect(0, 0, size, size);
+  }
+
   // Soft ink-wash contour shading matching terrain height field
   const step = 16;
   const worldSpan = 340;
@@ -107,10 +139,10 @@ function paintBattlefieldGroundTexture(paperMaps: PaperTextureSet): THREE.Canvas
       const wz = (py / size - 0.5) * worldSpan;
       const h = getTerrainHeight(wx, wz);
       if (h > 1.8) {
-        g.fillStyle = 'rgba(182, 152, 112, 0.24)';
+        g.fillStyle = theme === 'wuchao_night' ? 'rgba(26, 24, 34, 0.34)' : 'rgba(182, 152, 112, 0.24)';
         g.fillRect(px, py, step + 1, step + 1);
       } else if (h > 0.6) {
-        g.fillStyle = 'rgba(206, 182, 140, 0.18)';
+        g.fillStyle = theme === 'wuchao_night' ? 'rgba(34, 34, 48, 0.24)' : 'rgba(206, 182, 140, 0.18)';
         g.fillRect(px, py, step + 1, step + 1);
       }
     }
@@ -123,12 +155,64 @@ function paintBattlefieldGroundTexture(paperMaps: PaperTextureSet): THREE.Canvas
     const r = 45 + rand() * 110;
     const gr = g.createRadialGradient(cx, cy, 4, cx, cy, r);
     const isGreen = rand() > 0.55;
-    gr.addColorStop(0, isGreen ? 'rgba(130, 152, 114, 0.13)' : 'rgba(208, 180, 134, 0.16)');
-    gr.addColorStop(1, 'rgba(208, 180, 134, 0)');
+    if (theme === 'wuchao_night') {
+      gr.addColorStop(0, isGreen ? 'rgba(64, 72, 68, 0.18)' : 'rgba(120, 82, 52, 0.16)');
+      gr.addColorStop(1, 'rgba(38, 38, 52, 0)');
+    } else if (theme === 'fortress') {
+      gr.addColorStop(0, isGreen ? 'rgba(154, 138, 102, 0.18)' : 'rgba(196, 162, 110, 0.22)');
+      gr.addColorStop(1, 'rgba(196, 162, 110, 0)');
+    } else {
+      gr.addColorStop(0, isGreen ? 'rgba(130, 152, 114, 0.13)' : 'rgba(208, 180, 134, 0.16)');
+      gr.addColorStop(1, 'rgba(208, 180, 134, 0)');
+    }
     g.fillStyle = gr;
     g.beginPath();
     g.arc(cx, cy, r, 0, Math.PI * 2);
     g.fill();
+  }
+
+  // Theme-specific geographical landmarks painted into the Xuan-paper ground
+  if (theme === 'river_ford') {
+    const ry = ((-42 / worldSpan) + 0.5) * size;
+    g.save();
+    g.lineCap = 'round';
+    // Sandy reed bank
+    g.strokeStyle = 'rgba(214, 194, 148, 0.72)';
+    g.lineWidth = 74;
+    g.beginPath();
+    for (let px = 0; px <= size; px += 24) {
+      const py = ry + Math.sin(px * 0.014) * 18;
+      if (px === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.stroke();
+    // Ink-wash Yellow River ford water channel
+    g.strokeStyle = 'rgba(104, 142, 148, 0.58)';
+    g.lineWidth = 44;
+    g.stroke();
+    g.strokeStyle = 'rgba(66, 102, 108, 0.35)';
+    g.lineWidth = 10;
+    g.setLineDash([28, 18]);
+    g.stroke();
+    g.setLineDash([]);
+    // Shallow stone ford crossing across the center
+    g.fillStyle = 'rgba(220, 202, 166, 0.78)';
+    g.fillRect(size * 0.44, ry - 26, size * 0.12, 52);
+    g.restore();
+  } else if (theme === 'fortress') {
+    g.save();
+    const northY = ((-60 / worldSpan) + 0.5) * size;
+    const southY = ((60 / worldSpan) + 0.5) * size;
+    g.strokeStyle = 'rgba(104, 78, 48, 0.42)';
+    g.lineWidth = 8;
+    g.setLineDash([26, 10]);
+    g.strokeRect(size * 0.24, northY - 12, size * 0.52, 24);
+    g.strokeRect(size * 0.24, southY - 12, size * 0.52, 24);
+    g.setLineDash([]);
+    g.fillStyle = 'rgba(166, 140, 104, 0.34)';
+    g.fillRect(size * 0.26, northY - 8, size * 0.48, 16);
+    g.fillRect(size * 0.26, southY - 8, size * 0.48, 16);
+    g.restore();
   }
 
   // Hand-drawn ancient Guandu military post-road running North-South
@@ -145,29 +229,63 @@ function paintBattlefieldGroundTexture(paperMaps: PaperTextureSet): THREE.Canvas
     }
   };
   traceRoad(0);
-  g.strokeStyle = 'rgba(186, 154, 110, 0.62)';
-  g.lineWidth = 34;
+  g.strokeStyle =
+    theme === 'wuchao_night'
+      ? 'rgba(110, 92, 68, 0.42)'
+      : theme === 'fortress'
+        ? 'rgba(156, 134, 104, 0.7)'
+        : 'rgba(186, 154, 110, 0.62)';
+  g.lineWidth = theme === 'fortress' ? 40 : 34;
   g.stroke();
 
-  g.strokeStyle = 'rgba(110, 82, 52, 0.35)';
+  g.strokeStyle = theme === 'wuchao_night' ? 'rgba(26, 22, 18, 0.48)' : 'rgba(110, 82, 52, 0.35)';
   g.lineWidth = 2.5;
-  traceRoad(-17);
+  traceRoad(theme === 'fortress' ? -20 : -17);
   g.stroke();
-  traceRoad(17);
+  traceRoad(theme === 'fortress' ? 20 : 17);
   g.stroke();
 
   g.setLineDash([12, 14]);
-  g.strokeStyle = 'rgba(92, 66, 38, 0.25)';
+  g.strokeStyle = theme === 'wuchao_night' ? 'rgba(218, 174, 104, 0.22)' : 'rgba(92, 66, 38, 0.25)';
   g.lineWidth = 2;
   traceRoad(0);
   g.stroke();
   g.restore();
 
+  // Glowing amber granary/campfire pools for Wuchao night raid
+  if (theme === 'wuchao_night') {
+    const fires = [
+      [0, -68, 130],
+      [-26, -64, 92],
+      [26, -64, 92],
+      [-14, -22, 68],
+      [18, -16, 62],
+      [0, 62, 85],
+    ];
+    for (const [wx, wz, r] of fires) {
+      const px = (wx / worldSpan + 0.5) * size;
+      const py = (wz / worldSpan + 0.5) * size;
+      const gr = g.createRadialGradient(px, py, 4, px, py, r);
+      gr.addColorStop(0, 'rgba(255, 168, 66, 0.72)');
+      gr.addColorStop(0.45, 'rgba(214, 88, 36, 0.32)');
+      gr.addColorStop(1, 'rgba(214, 88, 36, 0)');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.arc(px, py, r, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
   // Scattered ink grass tufts & stone specks
   for (let i = 0; i < 600; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    g.strokeStyle = rand() > 0.35 ? 'rgba(96, 116, 78, 0.32)' : 'rgba(110, 88, 60, 0.26)';
+    g.strokeStyle =
+      theme === 'wuchao_night'
+        ? 'rgba(130, 128, 118, 0.2)'
+        : rand() > 0.35
+          ? 'rgba(96, 116, 78, 0.32)'
+          : 'rgba(110, 88, 60, 0.26)';
     g.lineWidth = 1.4;
     g.beginPath();
     g.moveTo(x, y);
@@ -424,6 +542,9 @@ export class SceneManager {
   private readonly treeMesh: THREE.InstancedMesh;
   private readonly mountainMesh: THREE.InstancedMesh;
   private readonly campMesh: THREE.InstancedMesh;
+  private readonly terrainMat: THREE.MeshLambertMaterial;
+  private readonly themeGroundTextures = new Map<BattleThemeId, THREE.CanvasTexture>();
+  private currentTheme: BattleThemeId = 'plains';
   private readonly propMaterials: THREE.Material[] = [];
   private readonly propTextures: THREE.Texture[] = [];
 
@@ -499,8 +620,8 @@ export class SceneManager {
     this.paperMaps = createPaperTextures(this.renderer);
 
     // Wide continuous illustrated Xuan-paper ground (no table/book edges in frame per look.md)
-    const groundTex = paintBattlefieldGroundTexture(this.paperMaps);
-    this.propTextures.push(groundTex);
+    const groundTex = paintBattlefieldGroundTexture(this.paperMaps, 'plains');
+    this.themeGroundTextures.set('plains', groundTex);
     const terrainGeo = new THREE.PlaneGeometry(340, 340, 112, 112);
     terrainGeo.rotateX(-Math.PI / 2);
     const pos = terrainGeo.attributes.position as THREE.BufferAttribute;
@@ -509,13 +630,13 @@ export class SceneManager {
     }
     terrainGeo.computeVertexNormals();
 
-    const terrainMat = paperMaterial({
+    this.terrainMat = paperMaterial({
       map: groundTex,
       normalMap: this.paperMaps.normalMap,
       normalScale: 0.42,
-    });
-    this.propMaterials.push(terrainMat);
-    this.terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+    }) as THREE.MeshLambertMaterial;
+    this.propMaterials.push(this.terrainMat);
+    this.terrainMesh = new THREE.Mesh(terrainGeo, this.terrainMat);
     this.terrainMesh.receiveShadow = true;
     this.terrainMesh.matrixAutoUpdate = false;
     this.terrainMesh.updateMatrix();
@@ -796,6 +917,90 @@ export class SceneManager {
     this.post.apply();
   }
 
+  setBattleTheme(theme: BattleThemeId): void {
+    if (this.currentTheme === theme && this.themeGroundTextures.has(theme)) return;
+    this.currentTheme = theme;
+
+    let groundTex = this.themeGroundTextures.get(theme);
+    if (!groundTex) {
+      groundTex = paintBattlefieldGroundTexture(this.paperMaps, theme);
+      this.themeGroundTextures.set(theme, groundTex);
+    }
+    this.terrainMat.map = groundTex;
+    this.terrainMat.needsUpdate = true;
+
+    if (theme === 'wuchao_night') {
+      this.scene.background = new THREE.Color('#272b3a');
+      this.lights.key.color.set('#ffb46b');
+      this.lights.key.intensity = 2.15;
+      this.lights.fill.color.set('#6e82ad');
+      this.lights.fill.intensity = 0.85;
+      this.lights.sky.color.set('#5a6b8f');
+      this.lights.sky.groundColor.set('#3a2c22');
+      this.lights.sky.intensity = 0.55;
+      this.post.o.exposure = 0.88;
+      this.post.o.contrast = 1.18;
+      this.post.o.tint = [1.06, 0.96, 0.92];
+      this.post.o.shadowTint = '#1d2236';
+      this.post.o.haze = '#2b3042';
+      this.post.o.hazeAmount = 0.36;
+      this.post.o.vignette = 0.18;
+    } else if (theme === 'river_ford') {
+      this.scene.background = new THREE.Color('#dde5df');
+      this.lights.key.color.set('#f7ecd6');
+      this.lights.key.intensity = 2.55;
+      this.lights.fill.color.set('#cfe0e3');
+      this.lights.fill.intensity = 1.05;
+      this.lights.sky.color.set('#e5f0ee');
+      this.lights.sky.groundColor.set('#8f9e95');
+      this.lights.sky.intensity = 0.5;
+      this.post.o.exposure = 0.95;
+      this.post.o.contrast = 1.08;
+      this.post.o.tint = [0.98, 1.01, 1.02];
+      this.post.o.shadowTint = '#5e7375';
+      this.post.o.haze = '#d4e0dc';
+      this.post.o.hazeAmount = 0.3;
+      this.post.o.vignette = 0.06;
+    } else if (theme === 'fortress') {
+      this.scene.background = new THREE.Color('#e6d5b8');
+      this.lights.key.color.set('#ffd09a');
+      this.lights.key.intensity = 2.95;
+      this.lights.fill.color.set('#e8cda8');
+      this.lights.fill.intensity = 0.9;
+      this.lights.sky.color.set('#fae8cc');
+      this.lights.sky.groundColor.set('#9e7e58');
+      this.lights.sky.intensity = 0.44;
+      this.post.o.exposure = 0.93;
+      this.post.o.contrast = 1.15;
+      this.post.o.tint = [1.05, 0.98, 0.93];
+      this.post.o.shadowTint = '#6b4c30';
+      this.post.o.haze = '#dfd0b4';
+      this.post.o.hazeAmount = 0.2;
+      this.post.o.vignette = 0.09;
+    } else {
+      this.scene.background = new THREE.Color('#efe4cd');
+      this.lights.key.color.set('#ffdcb2');
+      this.lights.key.intensity = 2.85;
+      this.lights.fill.color.set('#f2dcc2');
+      this.lights.fill.intensity = 0.95;
+      this.lights.sky.color.set('#fff2dc');
+      this.lights.sky.groundColor.set('#b89f7c');
+      this.lights.sky.intensity = 0.46;
+      this.post.o.exposure = 0.94;
+      this.post.o.contrast = 1.12;
+      this.post.o.tint = [1.03, 0.99, 0.96];
+      this.post.o.shadowTint = '#6d4b30';
+      this.post.o.haze = '#efe4cd';
+      this.post.o.hazeAmount = 0.14;
+      this.post.o.vignette = 0.05;
+    }
+    this.post.apply();
+  }
+
+  getSceneDrawCalls(): number {
+    return this.post.lastSceneDrawCalls;
+  }
+
   render(time = 0): void {
     this.post.render(time);
   }
@@ -818,6 +1023,8 @@ export class SceneManager {
     this.terrainMesh.geometry.dispose();
     for (let i = 0; i < this.propMaterials.length; i++) this.propMaterials[i].dispose();
     for (let i = 0; i < this.propTextures.length; i++) this.propTextures[i].dispose();
+    this.themeGroundTextures.forEach((tex) => tex.dispose());
+    this.themeGroundTextures.clear();
     this.paperMaps.colorMap.dispose();
     this.paperMaps.normalMap.dispose();
     this.paperMaps.contactShadowMap.dispose();

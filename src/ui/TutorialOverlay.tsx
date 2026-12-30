@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useGameStore } from '../store/useGameStore';
 
 export function TutorialOverlay() {
+  const phase = useGameStore((s) => s.phase);
   const tutorial = useGameStore((s) => s.tutorial);
   const dismissTutorial = useGameStore((s) => s.dismissTutorial);
 
@@ -24,7 +25,11 @@ export function TutorialOverlay() {
   const activeIdx = steps.findIndex((s) => !s.done);
 
   return (
-    <div className="pointer-events-auto fixed left-1/2 top-[128px] z-20 flex max-w-[calc(100vw-380px)] -translate-x-1/2 items-center gap-2.5 rounded border border-[#231f20]/25 bg-[#f2e8d5]/88 px-3 py-1.5 text-[11px] shadow-sm backdrop-blur-[2px]">
+    <div
+      className={`pointer-events-auto fixed left-1/2 z-20 flex max-w-[calc(100vw-380px)] -translate-x-1/2 items-center gap-2.5 rounded border border-[#231f20]/25 bg-[#f2e8d5]/88 px-3 py-1.5 text-[11px] shadow-sm backdrop-blur-[2px] ${
+        phase === 'deploy' ? 'top-[184px]' : 'top-[128px]'
+      }`}
+    >
       {tutorial.completedBanner ? (
         <span className="font-bold tracking-wider text-[#3f7a4d]">
           已掌握军阵要领，可挥师破敌！

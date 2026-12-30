@@ -59,6 +59,7 @@ export interface Squad {
 export interface MoveOrderOptions {
   minZ?: number;
   snapImmediate?: boolean;
+  preferNorthFacing?: boolean;
 }
 
 const BATTLE_BOUNDS = 115;
@@ -228,7 +229,8 @@ function buildOrderLine(
   startX: number,
   startZ: number,
   endX: number,
-  endZ: number
+  endZ: number,
+  preferNorthFacing = false
 ): OrderLineParams | null {
   const n = selectedIds.length;
   if (n === 0) return null;
@@ -262,9 +264,21 @@ function buildOrderLine(
     rz = dz / dragLen;
     fx = rz;
     fz = -rx;
+    if (preferNorthFacing && fz > 0.15) {
+      rx = -rx;
+      rz = -rz;
+      fx = -fx;
+      fz = -fz;
+    }
     facing = Math.atan2(fx, fz);
     midX = (startX + endX) * 0.5;
     midZ = (startZ + endZ) * 0.5;
+  } else if (preferNorthFacing) {
+    fx = 0;
+    fz = -1;
+    facing = Math.PI;
+    rx = 1;
+    rz = 0;
   } else {
     const mdx = endX - cx;
     const mdz = endZ - cz;
@@ -354,7 +368,15 @@ export function issueMoveOrder(
   }
   if (validIds.length === 0) return false;
 
-  const line = buildOrderLine(validIds, squads, startX, startZ, endX, endZ);
+  const line = buildOrderLine(
+    validIds,
+    squads,
+    startX,
+    startZ,
+    endX,
+    endZ,
+    Boolean(opts?.preferNorthFacing)
+  );
   if (!line) return false;
 
   const minZ = opts?.minZ ?? -BATTLE_BOUNDS;
@@ -363,9 +385,10 @@ export function issueMoveOrder(
   for (let i = 0; i < validIds.length; i++) {
     const squad = squads[scratchOrder[i]];
     const offset = scratchOffsets[i];
+    const effMinZ = minZ > -BATTLE_BOUNDS ? minZ + squad.depth * 0.5 : -BATTLE_BOUNDS;
     squad.targetSquadId = null;
     squad.targetX = Math.max(-BATTLE_BOUNDS, Math.min(BATTLE_BOUNDS, line.midX + line.rx * offset));
-    squad.targetZ = Math.max(minZ, Math.min(BATTLE_BOUNDS, line.midZ + line.rz * offset));
+    squad.targetZ = Math.max(effMinZ, Math.min(BATTLE_BOUNDS, line.midZ + line.rz * offset));
     squad.facing = line.facing;
     squad.width = scratchWidths[i];
     computeSquadSlots(squad, store);
@@ -441,14 +464,15 @@ export function computePreviewSlots(
   outSlotXZ: Float32Array,
   outSquadCentersXZ: Float32Array,
   outSquadFacings: Float32Array,
-  minZ?: number
+  minZ?: number,
+  preferNorthFacing = false
 ): PreviewResult {
   const validIds: number[] = [];
   for (let i = 0; i < selectedIds.length; i++) {
     const s = squads[selectedIds[i]];
     if (s && !s.isRouting && s.aliveCount > 0) validIds.push(s.id);
   }
-  const line = buildOrderLine(validIds, squads, startX, startZ, endX, endZ);
+  const line = buildOrderLine(validIds, squads, startX, startZ, endX, endZ, preferNorthFacing);
   if (!line) {
     return { slotCount: 0, squadCount: 0 };
   }
@@ -460,8 +484,9 @@ export function computePreviewSlots(
   for (let i = 0; i < validIds.length; i++) {
     const squad = squads[scratchOrder[i]];
     const offset = scratchOffsets[i];
+    const effMinZ = clampMinZ > -BATTLE_BOUNDS ? clampMinZ + squad.depth * 0.5 : -BATTLE_BOUNDS;
     const targetX = Math.max(-BATTLE_BOUNDS, Math.min(BATTLE_BOUNDS, line.midX + line.rx * offset));
-    const targetZ = Math.max(clampMinZ, Math.min(BATTLE_BOUNDS, line.midZ + line.rz * offset));
+    const targetZ = Math.max(effMinZ, Math.min(BATTLE_BOUNDS, line.midZ + line.rz * offset));
 
     outSquadCentersXZ[i * 2] = targetX;
     outSquadCentersXZ[i * 2 + 1] = targetZ;

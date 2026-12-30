@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { GENERAL_CONFIGS, type GeneralId } from '../core/data/generals';
 import { UNIT_ECONOMY } from '../core/data/guanduMap';
 import { getUnitConfig } from '../core/data/units';
@@ -11,6 +12,7 @@ export function CampaignHUD() {
   const campaign = useGameStore((s) => s.campaign);
   const campaignActions = useGameStore((s) => s.campaignActions);
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
+  const [confirmRestart, setConfirmRestart] = useState(false);
 
   const node = campaign.selectedNode;
   const leg = campaign.selectedLegion;
@@ -79,6 +81,25 @@ export function CampaignHUD() {
             className="cursor-pointer whitespace-nowrap rounded border border-[#231f20]/30 bg-[#faf4e8] px-2.5 py-1 text-[11px] font-semibold text-[#231f20] transition hover:bg-[#e5d4b3]"
           >
             设置
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!confirmRestart) {
+                setConfirmRestart(true);
+                return;
+              }
+              setConfirmRestart(false);
+              campaignActions.restartCampaign();
+            }}
+            onBlur={() => setConfirmRestart(false)}
+            className={`cursor-pointer whitespace-nowrap rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
+              confirmRestart
+                ? 'border-[#a62c2b] bg-[#a62c2b] text-[#f8f2e4]'
+                : 'border-[#a62c2b]/45 bg-[#faf4e8] text-[#a62c2b] hover:bg-[#a62c2b]/10'
+            }`}
+          >
+            {confirmRestart ? '确认重开?' : '重开'}
           </button>
         </div>
       </div>

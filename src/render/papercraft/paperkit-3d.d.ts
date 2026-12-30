@@ -290,6 +290,7 @@ export class PaperPost {
   bandScale?: number;
   magnify?: number;
   view: number;
+  lastSceneDrawCalls: number;
   constructor(
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,

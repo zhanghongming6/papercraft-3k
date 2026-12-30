@@ -365,6 +365,7 @@ export class BattleRenderer {
   private readonly duelSlashMesh: THREE.Mesh;
   private readonly duelSlashMat: THREE.MeshBasicMaterial;
   private readonly deployLineMesh: THREE.Mesh;
+  private readonly deployZoneTexture: THREE.CanvasTexture;
   private readonly selectMarkerMesh: THREE.InstancedMesh;
   private readonly previewDotsMesh: THREE.InstancedMesh;
   private readonly previewArrowMesh: THREE.InstancedMesh;
@@ -467,40 +468,42 @@ export class BattleRenderer {
     this.group.add(this.selectMarkerMesh);
 
     // Right-drag formation preview dots (1 draw call)
-    const dotGeo = new THREE.CircleGeometry(0.42, 8);
+    const dotGeo = new THREE.CircleGeometry(0.55, 8);
     dotGeo.rotateX(-Math.PI / 2);
     const dotMat = new THREE.MeshBasicMaterial({
-      color: PAPER_PALETTE.caoTrim,
+      color: 0xf2c94c,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.88,
       depthWrite: false,
     });
     this.previewDotsMesh = new THREE.InstancedMesh(dotGeo, dotMat, MAX_PREVIEW_DOTS);
     this.previewDotsMesh.frustumCulled = false;
     this.previewDotsMesh.count = 0;
+    this.previewDotsMesh.visible = false;
     this.group.add(this.previewDotsMesh);
 
     // Right-drag facing chevron arrows per squad (1 draw call)
     const arrowShape = new THREE.BufferGeometry();
     const arrowVerts = new Float32Array([
-      0, 0.08, 2.2,
-      -1.2, 0.08, -0.4,
-      0, 0.08, 0.35,
-      0, 0.08, 2.2,
-      0, 0.08, 0.35,
-      1.2, 0.08, -0.4,
+      0, 0.14, 3.4,
+      -1.85, 0.14, -0.5,
+      0, 0.14, 0.55,
+      0, 0.14, 3.4,
+      0, 0.14, 0.55,
+      1.85, 0.14, -0.5,
     ]);
     arrowShape.setAttribute('position', new THREE.BufferAttribute(arrowVerts, 3));
     const arrowMat = new THREE.MeshBasicMaterial({
-      color: PAPER_PALETTE.caoMain,
+      color: 0x1e4d8c,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.94,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
     this.previewArrowMesh = new THREE.InstancedMesh(arrowShape, arrowMat, MAX_BANNERS);
     this.previewArrowMesh.frustumCulled = false;
     this.previewArrowMesh.count = 0;
+    this.previewArrowMesh.visible = false;
     this.group.add(this.previewArrowMesh);
 
     // Vermilion move-order stamp ring (1 draw call)
@@ -529,17 +532,35 @@ export class BattleRenderer {
     this.arrowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.group.add(this.arrowMesh);
 
-    // Subtle deployment zone boundary ribbon (visible only in 'deploy' phase)
-    const deployGeo = new THREE.PlaneGeometry(160, 0.45);
+    // Legal deployment zone highlight overlay (1 Draw Call, visible only in 'deploy' phase)
+    const dzCanvas = document.createElement('canvas');
+    dzCanvas.width = 512;
+    dzCanvas.height = 256;
+    const dzCtx = dzCanvas.getContext('2d')!;
+    dzCtx.fillStyle = 'rgba(43, 76, 126, 0.08)';
+    dzCtx.fillRect(0, 0, 512, 256);
+    dzCtx.strokeStyle = 'rgba(43, 76, 126, 0.55)';
+    dzCtx.lineWidth = 4;
+    dzCtx.setLineDash([16, 10]);
+    dzCtx.strokeRect(4, 4, 504, 248);
+    dzCtx.setLineDash([]);
+    dzCtx.strokeStyle = 'rgba(212, 175, 55, 0.9)';
+    dzCtx.lineWidth = 8;
+    dzCtx.beginPath();
+    dzCtx.moveTo(2, 5);
+    dzCtx.lineTo(510, 5);
+    dzCtx.stroke();
+    this.deployZoneTexture = new THREE.CanvasTexture(dzCanvas);
+    this.deployZoneTexture.colorSpace = THREE.SRGBColorSpace;
+    const deployGeo = new THREE.PlaneGeometry(180, 90);
     deployGeo.rotateX(-Math.PI / 2);
     const deployMat = new THREE.MeshBasicMaterial({
-      color: PAPER_PALETTE.caoTrim,
+      map: this.deployZoneTexture,
       transparent: true,
-      opacity: 0.55,
       depthWrite: false,
     });
     this.deployLineMesh = new THREE.Mesh(deployGeo, deployMat);
-    this.deployLineMesh.position.set(0, 0.07, DEPLOY_MIN_Z);
+    this.deployLineMesh.position.set(0, 0.06, DEPLOY_MIN_Z + 45);
     this.group.add(this.deployLineMesh);
 
     const auraGeo = new THREE.RingGeometry(2.15, 2.55, 28);
@@ -670,12 +691,15 @@ export class BattleRenderer {
   ): void {
     if (!active || slotCount === 0) {
       this.previewDotsMesh.count = 0;
+      this.previewDotsMesh.visible = false;
       this.previewArrowMesh.count = 0;
+      this.previewArrowMesh.visible = false;
       return;
     }
 
     const dc = Math.min(slotCount, MAX_PREVIEW_DOTS);
     this.previewDotsMesh.count = dc;
+    this.previewDotsMesh.visible = dc > 0;
     this.scratchScale.set(1, 1, 1);
     this.scratchQuat.identity();
 
@@ -690,6 +714,7 @@ export class BattleRenderer {
 
     const ac = Math.min(squadCount, MAX_BANNERS);
     this.previewArrowMesh.count = ac;
+    this.previewArrowMesh.visible = ac > 0;
     for (let i = 0; i < ac; i++) {
       const x = squadCentersXZ[i * 2];
       const z = squadCentersXZ[i * 2 + 1];
@@ -953,6 +978,7 @@ export class BattleRenderer {
     (this.arrowMesh.material as THREE.Material).dispose();
     this.deployLineMesh.geometry.dispose();
     (this.deployLineMesh.material as THREE.Material).dispose();
+    this.deployZoneTexture.dispose();
     this.generalAuraMesh.geometry.dispose();
     (this.generalAuraMesh.material as THREE.Material).dispose();
     this.fireMesh.geometry.dispose();

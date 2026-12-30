@@ -3,7 +3,10 @@ import type { BattleLaunchConfig, BattleOutcomeWriteback, LegionUnit } from '../
 import {
   FACTION_CAO,
   FACTION_YUAN,
+  SOLDIER_CHARGE,
   SOLDIER_DEAD,
+  SOLDIER_IDLE,
+  SOLDIER_MARCH,
   UNIT_ARCHER,
   UNIT_CAVALRY,
   UNIT_GENERAL,
@@ -34,6 +37,7 @@ export type ArmyScale = 0.5 | 1 | 2;
 
 export type BattlePhase = 'deploy' | 'fighting' | 'ended';
 export type BattleVerdict = '大胜' | '险胜' | '惜败' | '溃败';
+export type DeployPresetId = 'balanced' | 'flank' | 'turtle' | 'wedge_rush';
 
 export interface FactionReportSummary {
   total: number;
@@ -817,5 +821,218 @@ export class BattleWorld {
         this.selectedSquadIds.add(id);
       }
     }
+  }
+
+  selectSquadsByUnitType(unitType: UnitType, additive = false): number {
+    if (!additive) {
+      this.selectedSquadIds.clear();
+    }
+    let matched = 0;
+    for (let i = 0; i < this.squads.length; i++) {
+      const sq = this.squads[i];
+      if (
+        sq.faction === FACTION_CAO &&
+        sq.unitType === unitType &&
+        sq.aliveCount > 0 &&
+        !sq.isRouting
+      ) {
+        this.selectedSquadIds.add(sq.id);
+        matched++;
+      }
+    }
+    return matched;
+  }
+
+  holdSelectedSquads(): boolean {
+    if (this.phase !== 'fighting') return false;
+    let held = false;
+    this.selectedSquadIds.forEach((id) => {
+      const sq = this.squads[id];
+      if (!sq || sq.faction !== FACTION_CAO || sq.aliveCount === 0 || sq.isRouting) return;
+      sq.targetSquadId = null;
+      sq.targetX = sq.centerX;
+      sq.targetZ = sq.centerZ;
+      if (sq.count === 1) {
+        this.store.slotX[sq.startIdx] = sq.centerX;
+        this.store.slotZ[sq.startIdx] = sq.centerZ;
+      } else {
+        computeSquadSlots(sq, this.store);
+      }
+      const end = sq.startIdx + sq.count;
+      for (let i = sq.startIdx; i < end; i++) {
+        const st = this.store.state[i];
+        if (st === SOLDIER_MARCH || st === SOLDIER_CHARGE) {
+          this.store.state[i] = SOLDIER_IDLE;
+        }
+      }
+      held = true;
+    });
+    return held;
+  }
+
+  rotateSelectedSquads(deltaRad: number): boolean {
+    if (this.phase === 'ended') return false;
+    let rotated = false;
+    this.selectedSquadIds.forEach((id) => {
+      const sq = this.squads[id];
+      if (!sq || sq.faction !== FACTION_CAO || sq.aliveCount === 0 || sq.isRouting) return;
+      let nextFacing = sq.facing + deltaRad;
+      while (nextFacing > Math.PI) nextFacing -= Math.PI * 2;
+      while (nextFacing < -Math.PI) nextFacing += Math.PI * 2;
+      sq.facing = nextFacing;
+      sq.targetSquadId = null;
+      if (sq.count === 1) {
+        this.store.slotX[sq.startIdx] = sq.centerX;
+        this.store.slotZ[sq.startIdx] = sq.centerZ;
+        if (this.phase === 'deploy') {
+          this.store.facing[sq.startIdx] = nextFacing;
+          this.store.prevFacing[sq.startIdx] = nextFacing;
+        }
+      } else {
+        computeSquadSlots(sq, this.store);
+        if (this.phase === 'deploy') {
+          const end = sq.startIdx + sq.count;
+          for (let i = sq.startIdx; i < end; i++) {
+            if (this.store.state[i] === SOLDIER_DEAD) continue;
+            this.store.x[i] = this.store.slotX[i];
+            this.store.z[i] = this.store.slotZ[i];
+            this.store.prevX[i] = this.store.slotX[i];
+            this.store.prevZ[i] = this.store.slotZ[i];
+            this.store.facing[i] = nextFacing;
+            this.store.prevFacing[i] = nextFacing;
+            this.store.vx[i] = 0;
+            this.store.vz[i] = 0;
+          }
+          sq.centerX = sq.targetX;
+          sq.centerZ = sq.targetZ;
+        }
+      }
+      rotated = true;
+    });
+    return rotated;
+  }
+
+  private snapSquadImmediate(sq: Squad): void {
+    const minCenterZ = DEPLOY_MIN_Z + sq.depth * 0.5;
+    if (sq.targetZ < minCenterZ) sq.targetZ = minCenterZ;
+    if (sq.count === 1) {
+      this.store.slotX[sq.startIdx] = sq.targetX;
+      this.store.slotZ[sq.startIdx] = sq.targetZ;
+    } else {
+      computeSquadSlots(sq, this.store);
+    }
+    const end = sq.startIdx + sq.count;
+    for (let i = sq.startIdx; i < end; i++) {
+      if (this.store.state[i] === SOLDIER_DEAD) continue;
+      this.store.x[i] = this.store.slotX[i];
+      this.store.z[i] = this.store.slotZ[i];
+      this.store.prevX[i] = this.store.slotX[i];
+      this.store.prevZ[i] = this.store.slotZ[i];
+      this.store.facing[i] = sq.facing;
+      this.store.prevFacing[i] = sq.facing;
+      this.store.vx[i] = 0;
+      this.store.vz[i] = 0;
+    }
+    sq.centerX = sq.targetX;
+    sq.centerZ = sq.targetZ;
+    sq.targetSquadId = null;
+  }
+
+  applyDeployPreset(preset: DeployPresetId): boolean {
+    if (this.phase !== 'deploy') return false;
+
+    const shields: Squad[] = [];
+    const spears: Squad[] = [];
+    const cavalry: Squad[] = [];
+    const archers: Squad[] = [];
+    const generals: Squad[] = [];
+
+    for (let i = 0; i < this.squads.length; i++) {
+      const sq = this.squads[i];
+      if (sq.faction !== FACTION_CAO || sq.aliveCount === 0) continue;
+      if (sq.unitType === UNIT_SHIELD) shields.push(sq);
+      else if (sq.unitType === UNIT_SPEAR) spears.push(sq);
+      else if (sq.unitType === UNIT_CAVALRY) cavalry.push(sq);
+      else if (sq.unitType === UNIT_ARCHER) archers.push(sq);
+      else if (sq.unitType === UNIT_GENERAL) generals.push(sq);
+    }
+
+    const placeRow = (
+      list: Squad[],
+      z: number,
+      xSpan: number,
+      facing: number,
+      formation?: FormationType
+    ) => {
+      const n = list.length;
+      if (n === 0) return;
+      for (let i = 0; i < n; i++) {
+        const sq = list[i];
+        const x = n === 1 ? 0 : (i / (n - 1) - 0.5) * xSpan;
+        sq.targetX = x;
+        sq.targetZ = z;
+        sq.facing = facing;
+        if (formation && sq.unitType !== UNIT_GENERAL) {
+          if (!setSquadFormation(sq, formation, this.store, true)) {
+            setSquadFormation(sq, 'normal', this.store, true);
+          }
+        }
+        this.snapSquadImmediate(sq);
+      }
+    };
+
+    const placeWings = (
+      list: Squad[],
+      wingX: number,
+      baseZ: number,
+      rowGapZ: number,
+      leftFacing: number,
+      rightFacing: number,
+      formation: FormationType
+    ) => {
+      const half = Math.ceil(list.length / 2);
+      for (let i = 0; i < list.length; i++) {
+        const sq = list[i];
+        const isLeft = i < half;
+        const idxInWing = isLeft ? i : i - half;
+        sq.targetX = isLeft ? -wingX : wingX;
+        sq.targetZ = baseZ + idxInWing * rowGapZ;
+        sq.facing = isLeft ? leftFacing : rightFacing;
+        if (!setSquadFormation(sq, formation, this.store, true)) {
+          setSquadFormation(sq, 'normal', this.store, true);
+        }
+        this.snapSquadImmediate(sq);
+      }
+    };
+
+    if (preset === 'balanced') {
+      placeRow(shields, 26, 56, Math.PI, 'normal');
+      placeRow(spears, 36, 56, Math.PI, 'normal');
+      placeRow(archers, 46, 34, Math.PI, 'normal');
+      placeWings(cavalry, 56, 30, 12, Math.PI, Math.PI, 'normal');
+      placeRow(generals, 41, 44, Math.PI);
+    } else if (preset === 'flank') {
+      placeRow(shields, 29, 42, Math.PI, 'normal');
+      placeRow(spears, 38, 42, Math.PI, 'spear_brace');
+      placeRow(archers, 47, 34, Math.PI, 'normal');
+      placeWings(cavalry, 64, 20, 10, Math.PI - 0.28, Math.PI + 0.28, 'wedge');
+      placeRow(generals, 40, 32, Math.PI);
+    } else if (preset === 'turtle') {
+      placeRow(shields, 32, 36, Math.PI, 'shield_wall');
+      placeRow(spears, 40, 52, Math.PI, 'spear_brace');
+      placeRow(archers, 46, 24, Math.PI, 'loose');
+      placeWings(cavalry, 40, 48, 10, Math.PI, Math.PI, 'normal');
+      placeRow(generals, 42, 18, Math.PI);
+    } else {
+      // 'wedge_rush'
+      placeRow(cavalry, 19, 48, Math.PI, 'wedge');
+      placeRow(shields, 28, 54, Math.PI, 'normal');
+      placeRow(spears, 37, 54, Math.PI, 'normal');
+      placeRow(archers, 47, 38, Math.PI, 'loose');
+      placeRow(generals, 25, 36, Math.PI);
+    }
+
+    this.emitEvent('paper_fold', 0, 32);
+    return true;
   }
 }
