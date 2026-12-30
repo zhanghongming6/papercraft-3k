@@ -202,6 +202,25 @@ export function FormationDiagram({ id }: { id: FormationType }) {
   );
 }
 
+export function ClashSwordsIcon({ size = 48, className = '' }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" className={`shrink-0 ${className}`} aria-hidden="true">
+      <circle cx="32" cy="32" r="24" fill="#d4af37" opacity="0.22" />
+      <g strokeLinecap="round" strokeLinejoin="round">
+        {/* Indigo blade */}
+        <path d="M12 52 L48 16 L54 10 L46 12 L16 42 Z" fill="#dbe6f2" stroke="#2b4c7e" strokeWidth="2.5" />
+        <line x1="16" y1="40" x2="24" y2="48" stroke="#d4af37" strokeWidth="4" />
+        <line x1="11" y1="53" x2="18" y2="46" stroke="#5a3b22" strokeWidth="4" />
+        {/* Vermilion blade */}
+        <path d="M52 52 L16 16 L10 10 L18 12 L48 42 Z" fill="#f5dcd9" stroke="#a62c2b" strokeWidth="2.5" />
+        <line x1="48" y1="40" x2="40" y2="48" stroke="#d4af37" strokeWidth="4" />
+        <line x1="53" y1="53" x2="46" y2="46" stroke="#5a3b22" strokeWidth="4" />
+      </g>
+      <circle cx="32" cy="32" r="4.5" fill="#fff6dc" stroke="#d94826" strokeWidth="2" />
+    </svg>
+  );
+}
+
 export function ScrollIcon({ size = 14, className = '' }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={`shrink-0 ${className}`} aria-hidden="true">
@@ -236,11 +255,20 @@ export function SpeakerPortrait({ id, size = 56 }: { id: PortraitId; size?: numb
     xiahoudun: { bg: '#2a3348', robe: '#243c63', accent: '#d94826', hat: '#1f1c1b', style: 'helm' },
     xuhuang: { bg: '#2d3a4a', robe: '#2c4970', accent: '#e5d0a1', hat: '#26221e', style: 'helm' },
     caoren: { bg: '#233247', robe: '#1d3252', accent: '#d4af37', hat: '#1e1b18', style: 'plume' },
+    liubei: { bg: '#2e573e', robe: '#2d6342', accent: '#d4af37', hat: '#1f2922', style: 'crown' },
+    zhangfei: { bg: '#302b29', robe: '#2b4c39', accent: '#e5b95c', hat: '#1e1917', style: 'helm' },
+    luxun: { bg: '#6e2824', robe: '#a62c2b', accent: '#f0dfba', hat: '#2e1d1b', style: 'scholar' },
+    lvmeng: { bg: '#5a2e2a', robe: '#8f2c27', accent: '#e5d0a1', hat: '#261b18', style: 'cap' },
   };
   const p = palette[id];
   const hasBeard =
-    id === 'caocao' || id === 'yuanshao' || id === 'huanggai' || id === 'caoren' || id === 'xuchu';
-  const hasGoatee = id === 'xuyou' || id === 'zhugeliang' || id === 'caimao';
+    id === 'caocao' ||
+    id === 'yuanshao' ||
+    id === 'huanggai' ||
+    id === 'caoren' ||
+    id === 'xuchu' ||
+    id === 'zhangfei';
+  const hasGoatee = id === 'xuyou' || id === 'zhugeliang' || id === 'caimao' || id === 'liubei';
   return (
     <svg
       width={size}
@@ -363,6 +391,66 @@ export function EventIllustration({ id }: { id: StoryDioramaId }) {
           <circle className="paper-flame-pulse" cx="344" cy="96" r="5" fill="#d94826" />
         </svg>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#111924]/55 to-transparent" />
+      </div>
+    );
+  }
+  if (id === 'yiling_intro' || id === 'yiling_camp') {
+    return (
+      <div className={`${frameCls} bg-[#dce4cf]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <circle cx="318" cy="40" r="28" fill="#e69a3c" opacity="0.72" />
+          <path d="M0 98 L68 38 L140 84 L220 42 L316 86 L420 48 V152 H0 Z" fill="#5e7c58" />
+          <path d="M0 118 Q120 76 230 110 T420 90 V152 H0 Z" fill="#3c5c3e" />
+          {/* Layered papercraft pines */}
+          {[46, 108, 174, 248, 326, 378].map((px, i) => (
+            <g key={px}>
+              <polygon points={`${px},${72 + (i % 2) * 10} ${px - 18},${128} ${px + 18},${128}`} fill={i % 2 === 0 ? '#2f4d32' : '#436943'} stroke="#1d2f1e" strokeWidth="1.4" />
+              <rect x={px - 3} y="126" width="6" height="14" fill="#5a3b22" />
+            </g>
+          ))}
+          {/* Shu camp tents */}
+          <path d="M74 134 L94 114 L114 134 Z" fill="#e8ddc2" stroke="#2d6342" strokeWidth="2" />
+          <path d="M126 134 L148 112 L170 134 Z" fill="#e8ddc2" stroke="#2d6342" strokeWidth="2" />
+          <line x1="94" y1="114" x2="94" y2="90" stroke="#4a301d" strokeWidth="2" />
+          <path className="paper-wind-dash" d="M94 90 L118 96 L112 106 L94 102 Z" fill="#2d6342" stroke="#d4af37" strokeWidth="1.2" />
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#1f2e1f]/45 to-transparent" />
+      </div>
+    );
+  }
+  if (id === 'yiling_heat') {
+    return (
+      <div className={`${frameCls} bg-[#e6cf98]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <circle cx="210" cy="42" r="38" fill="#f08b32" opacity="0.82" />
+          <circle cx="210" cy="42" r="56" fill="#f7ca59" opacity="0.26" />
+          <path d="M0 108 Q105 56 210 96 T420 74 V152 H0 Z" fill="#6b7f50" />
+          <path d="M0 124 Q130 84 260 118 T420 98 V152 H0 Z" fill="#465c3a" />
+          <g className="paper-float-slow">
+            {[74, 152, 268, 344].map((px) => (
+              <polygon key={px} points={`${px},62 ${px - 22},126 ${px + 22},126`} fill="#324c2e" stroke="#1e2e1b" strokeWidth="1.5" />
+            ))}
+          </g>
+          <path className="paper-wind-dash" d="M30 80 Q140 60 260 76 T400 62" stroke="#fff2cc" strokeWidth="2.5" fill="none" opacity="0.55" />
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#3a2814]/38 to-transparent" />
+      </div>
+    );
+  }
+  if (id === 'yiling_fire') {
+    return (
+      <div className={`${frameCls} border-[#d94826]/55 bg-[#2c1a16]`}>
+        <svg viewBox="0 0 420 152" className="h-full w-full" preserveAspectRatio="xMidYMid slice">
+          <circle cx="210" cy="108" r="108" fill="#d94826" opacity="0.28" />
+          <g className="paper-flame-pulse">
+            <path d="M40 152 Q72 48 118 82 Q156 14 196 76 Q234 10 272 78 Q316 28 364 152 Z" fill="#d94826" />
+            <path d="M88 152 Q122 68 164 98 Q206 36 244 92 Q284 52 326 152 Z" fill="#f4a236" />
+          </g>
+          {[80, 168, 252, 340].map((px) => (
+            <polygon key={px} points={`${px},66 ${px - 18},152 ${px + 18},152`} fill="#241510" opacity="0.9" />
+          ))}
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#1c0c09]/55 to-transparent" />
       </div>
     );
   }

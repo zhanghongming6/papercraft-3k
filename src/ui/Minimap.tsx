@@ -1,7 +1,9 @@
 import { useEffect, useRef, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { BATTLEFIELD_HALF_SIZE, type BattleWorld } from '../core/battle/BattleWorld';
+import { getScenarioConfig } from '../core/data/scenarios';
 import { FACTION_CAO, UNIT_GENERAL } from '../core/data/units';
 import type { SceneManager } from '../render/SceneManager';
+import { useGameStore } from '../store/useGameStore';
 
 function drawStar(
   ctx: CanvasRenderingContext2D,
@@ -44,6 +46,10 @@ export function Minimap({ worldRef, sceneManagerRef }: MinimapProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const draggingRef = useRef(false);
   const frustumBufRef = useRef(new Float32Array(8));
+  const battleOrigin = useGameStore((s) => s.battleOrigin);
+  const scenarioId = useGameStore((s) => s.campaign.scenarioId);
+  const mapCaption =
+    battleOrigin === 'campaign' ? `${getScenarioConfig(scenarioId).shortName}战图` : '沙盒战图';
 
   useEffect(() => {
     const draw = () => {
@@ -222,7 +228,7 @@ export function Minimap({ worldRef, sceneManagerRef }: MinimapProps) {
         }}
       />
       <div className="pointer-events-none absolute bottom-1 right-1.5 text-[10px] font-semibold tracking-wider text-[#231f20]/55">
-        官渡战图
+        {mapCaption}
       </div>
     </div>
   );

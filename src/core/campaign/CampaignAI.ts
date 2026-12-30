@@ -88,7 +88,8 @@ export function runYuanAI(state: CampaignState): {
             score += 32;
           } else if (enemyAtNb) {
             const enemyPower = estimateLegionPower(enemyAtNb);
-            if (myPower > enemyPower * 1.15) {
+            const atkRatio = state.difficulty === 'hard' ? 1.0 : 1.15;
+            if (myPower > enemyPower * atkRatio) {
               score += 42 + (nb.id === state.scenario.frontlineNodeId ? 25 : 0);
             } else {
               score -= 55;

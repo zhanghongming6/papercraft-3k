@@ -1,6 +1,13 @@
 import type { ArmyScale } from '../core/battle/BattleWorld';
+import type { CampaignDifficulty } from '../core/campaign/CampaignState';
 import type { PerformanceMode, ShadowQuality } from '../render/SceneManager';
 import { useGameStore } from '../store/useGameStore';
+import { ScrollFrame } from './StoryDialogModal';
+
+const DIFFICULTY_OPTIONS: { value: CampaignDifficulty; label: string; desc: string }[] = [
+  { value: 'normal', label: '普通', desc: '均衡体验' },
+  { value: 'hard', label: '困难', desc: '敌产出+25%' },
+];
 
 const PERF_OPTIONS: { value: PerformanceMode; label: string; desc: string }[] = [
   { value: 'eco', label: '节能', desc: '30fps·低发热' },
@@ -31,17 +38,39 @@ export function SettingsModal() {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#231f20]/45 p-4 backdrop-blur-[2px]">
-      <div className="w-full max-w-[400px] rounded border-2 border-[#231f20]/55 bg-[#f2e8d5] p-5 text-[#231f20] shadow-2xl">
-        <div className="mb-4 flex items-center justify-between border-b border-[#231f20]/20 pb-2">
-          <h2 className="text-base font-bold tracking-wider">画质与军阵设置</h2>
+    <div className="animate-dialog-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#1a1410]/55 p-4 backdrop-blur-[3px]">
+      <ScrollFrame maxWidth="max-w-[440px]">
+        <div className="mb-3 flex items-center justify-between border-b border-[#7c5c34]/30 pb-2">
+          <h2 className="text-base font-extrabold tracking-[0.18em] text-[#231f20]">画质与军阵设置</h2>
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="cursor-pointer rounded px-2 py-0.5 text-lg leading-none text-[#231f20]/65 hover:bg-[#231f20]/10 hover:text-[#231f20]"
+            className="cursor-pointer rounded border border-[#7c5c34]/30 bg-[#faf4e8] px-2 py-0.5 text-sm font-bold leading-none text-[#5c4328] hover:bg-[#e5d4b3]"
           >
             ×
           </button>
+        </div>
+
+        {/* Campaign Difficulty */}
+        <div className="mb-3.5">
+          <div className="mb-1 text-xs font-semibold">战役难度（实时）</div>
+          <div className="grid grid-cols-2 gap-2">
+            {DIFFICULTY_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => applySettings({ difficulty: opt.value })}
+                className={`cursor-pointer rounded border px-2 py-1.5 text-center text-xs transition ${
+                  settings.difficulty === opt.value
+                    ? 'border-[#d4af37] bg-[#a62c2b] text-[#f8f2e4]'
+                    : 'border-[#231f20]/25 bg-[#faf4e8] hover:bg-[#e5d4b3]'
+                }`}
+              >
+                <div className="font-semibold">{opt.label}</div>
+                <div className="text-[10px] opacity-80">{opt.desc}</div>
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Performance / Thermal Mode */}
@@ -185,7 +214,7 @@ export function SettingsModal() {
             </button>
           </div>
         </div>
-      </div>
+      </ScrollFrame>
     </div>
   );
 }

@@ -7,8 +7,16 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          three: ['three'],
+        manualChunks(id) {
+          if (id.includes('node_modules/three')) return 'three';
+          if (
+            id.includes('node_modules/react') ||
+            id.includes('node_modules/zustand')
+          ) {
+            return 'react-vendor';
+          }
+          if (id.includes('src/render/papercraft/')) return 'papercraft';
+          return undefined;
         },
       },
     },

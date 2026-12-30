@@ -4,14 +4,25 @@ export type CampaignEventId =
   | 'wuchao'
   | 'chibi_arrows'
   | 'chibi_wind'
-  | 'chibi_fire';
+  | 'chibi_fire'
+  | 'yiling_camp'
+  | 'yiling_heat'
+  | 'yiling_fire';
 
-export type StorySpeakerId = 'caocao' | 'xuyou' | 'guojia' | 'zhouyu' | 'zhugeliang';
+export type StorySpeakerId =
+  | 'caocao'
+  | 'xuyou'
+  | 'guojia'
+  | 'zhouyu'
+  | 'zhugeliang'
+  | 'liubei'
+  | 'luxun';
 
 export type StoryDioramaId =
   | CampaignEventId
   | 'guandu_intro'
   | 'chibi_intro'
+  | 'yiling_intro'
   | 'victory'
   | 'defeat';
 
@@ -208,9 +219,117 @@ export function createChibiFireEvent(): CampaignEventModalData {
   };
 }
 
+export function createYilingCampEvent(): CampaignEventModalData {
+  return {
+    id: 'yiling_camp',
+    title: '连营七百里',
+    subtitle: '章武二年 · 挥师东进',
+    speakerId: 'liubei',
+    speakerName: '刘备',
+    speakerTitle: '昭烈皇帝',
+    sealLabel: '东征',
+    body: '「关羽仇深，朕誓破东吴！三军是趁势突袭夷道锋锐，还是退敛猇亭稳扎稳打？」',
+    choices: [
+      {
+        id: 'raid',
+        label: '急袭夷道',
+        desc: '立即发动夷道林间奇袭战，获胜可重创陆逊并缴获军饷。',
+        tags: [
+          { text: '-90 粮', tone: 'cost' },
+          { text: '重创陆逊', tone: 'gain' },
+          { text: '+200 钱', tone: 'gain' },
+        ],
+      },
+      {
+        id: 'abandon',
+        label: '敛营固守',
+        desc: '弃夷道退守猇亭，充实粮饷并加固前沿壁垒。',
+        tags: [
+          { text: '+200 钱', tone: 'gain' },
+          { text: '+150 粮', tone: 'gain' },
+          { text: '猇亭士气+10', tone: 'buff' },
+        ],
+      },
+    ],
+  };
+}
+
+export function createYilingHeatEvent(): CampaignEventModalData {
+  return {
+    id: 'yiling_heat',
+    title: '盛夏移林',
+    subtitle: '三伏酷暑 · 暗藏杀机',
+    speakerId: 'luxun',
+    speakerName: '陆逊',
+    speakerTitle: '东吴大都督',
+    sealLabel: '窥隙',
+    body: '「蜀军久攻不下，已将连营移入密林避暑。北营粮囤守备空虚——密林迷雾尽揭！」',
+    choices: [
+      {
+        id: 'ack',
+        label: '速攻破局，抢占先机',
+        desc: '猇亭北营迷雾掀开，显露其守军配置。',
+        tags: [
+          { text: '揭露北营', tone: 'gain' },
+          { text: '奇袭机会', tone: 'buff' },
+        ],
+      },
+    ],
+  };
+}
+
+export function createYilingFireEvent(): CampaignEventModalData {
+  return {
+    id: 'yiling_fire',
+    title: '火烧连营',
+    subtitle: '林火冲天 · 断粮破敌',
+    speakerId: 'liubei',
+    speakerName: '刘备',
+    speakerTitle: '昭烈皇帝',
+    sealLabel: '焚营',
+    body: '「反客为主，奇袭焚尽东吴猇亭北营！敌军粮道断绝、军心崩溃，乘势直取江陵！」',
+    fireEffect: true,
+    choices: [
+      {
+        id: 'ack',
+        label: '乘胜追击，直取江陵',
+        desc: '吴军粮草产出归零，全军永久断粮并士气大崩。',
+        tags: [
+          { text: '敌军断粮', tone: 'danger' },
+          { text: '敌士气上限-30', tone: 'buff' },
+        ],
+      },
+    ],
+  };
+}
+
 export function createScenarioPrologue(
-  scenarioId: 'guandu' | 'chibi'
+  scenarioId: 'guandu' | 'chibi' | 'yiling'
 ): CampaignEventModalData & { dioramaId: StoryDioramaId } {
+  if (scenarioId === 'yiling') {
+    return {
+      id: 'yiling_camp',
+      dioramaId: 'yiling_intro',
+      title: '夷陵之战',
+      subtitle: '章武二年 · 密林连营',
+      speakerId: 'liubei',
+      speakerName: '刘备',
+      speakerTitle: '昭烈皇帝',
+      sealLabel: '兴师',
+      body: '「自白帝顺流而下，穿巫峡、入密林！以林掩箭，先夺夷陵，再焚北营直取江陵！」',
+      choices: [
+        {
+          id: 'close',
+          label: '鸣鼓出峡，进逼夷陵',
+          desc: '合上史卷，返回夷陵密林大地图继续指挥。',
+          tags: [
+            { text: '目标：攻克江陵', tone: 'gain' },
+            { text: '奇袭北营断粮', tone: 'buff' },
+          ],
+        },
+      ],
+    };
+  }
   if (scenarioId === 'chibi') {
     return {
       id: 'chibi_wind',
@@ -273,5 +392,11 @@ export function createScenarioEvent(id: CampaignEventId): CampaignEventModalData
       return createChibiWindEvent();
     case 'chibi_fire':
       return createChibiFireEvent();
+    case 'yiling_camp':
+      return createYilingCampEvent();
+    case 'yiling_heat':
+      return createYilingHeatEvent();
+    case 'yiling_fire':
+      return createYilingFireEvent();
   }
 }

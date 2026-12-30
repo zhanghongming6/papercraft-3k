@@ -16,7 +16,11 @@ export type GeneralId =
   | 'caoren'
   | 'xiahoudun'
   | 'caimao'
-  | 'xuhuang';
+  | 'xuhuang'
+  | 'liubei'
+  | 'zhangfei'
+  | 'luxun'
+  | 'lvmeng';
 
 export interface GeneralConfig {
   id: GeneralId;
@@ -286,6 +290,70 @@ export const GENERAL_CONFIGS: Record<GeneralId, GeneralConfig> = {
     armor: 95,
     speed: 8.5,
     skillName: '八门金锁',
+    skillDesc: '25m内己方步兵12秒护甲+40%',
+    cooldown: 40,
+    range: 0,
+    radius: 25,
+    duration: 12,
+  },
+  liubei: {
+    id: 'liubei',
+    name: '刘备',
+    shortName: '备',
+    faction: 0,
+    hp: 1280,
+    atk: 46,
+    armor: 82,
+    speed: 8.4,
+    skillName: '仁德号令',
+    skillDesc: '30m内己方恢复+25士气并解除溃逃',
+    cooldown: 45,
+    range: 0,
+    radius: 30,
+    duration: 0,
+  },
+  zhangfei: {
+    id: 'zhangfei',
+    name: '张飞',
+    shortName: '飞',
+    faction: 0,
+    hp: 1820,
+    atk: 78,
+    armor: 92,
+    speed: 8.2,
+    skillName: '咆哮震阵',
+    skillDesc: '10m内敌军造成60范围伤害并强制击飞',
+    cooldown: 35,
+    range: 0,
+    radius: 10,
+    duration: 0,
+  },
+  luxun: {
+    id: 'luxun',
+    name: '陆逊',
+    shortName: '逊',
+    faction: 1,
+    hp: 920,
+    atk: 30,
+    armor: 48,
+    speed: 8.0,
+    skillName: '连营火计',
+    skillDesc: '45m内10m火区8秒，15/s无视护甲并-20士气',
+    cooldown: 50,
+    range: 45,
+    radius: 10,
+    duration: 8,
+  },
+  lvmeng: {
+    id: 'lvmeng',
+    name: '吕蒙',
+    shortName: '蒙',
+    faction: 1,
+    hp: 1480,
+    atk: 64,
+    armor: 92,
+    speed: 8.8,
+    skillName: '白衣固守',
     skillDesc: '25m内己方步兵12秒护甲+40%',
     cooldown: 40,
     range: 0,

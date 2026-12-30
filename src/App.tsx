@@ -16,6 +16,7 @@ import {
   saveCampaignSave,
   saveLastScenarioId,
   useGameStore,
+  type BattleClashBanner,
   type CampaignSnapshot,
   type DuelBannerHUD,
   type GameSettings,
@@ -31,7 +32,8 @@ import { TutorialOverlay } from './ui/TutorialOverlay';
 
 function buildCampaignSnapshot(
   campaign: CampaignState,
-  fireOverlayActive: boolean
+  fireOverlayActive: boolean,
+  clashBanner: BattleClashBanner | null = null
 ): CampaignSnapshot {
   const net = campaign.getNetIncome(0);
   const selectedNode = campaign.selectedNodeId !== null ? campaign.getNode(campaign.selectedNodeId) ?? null : null;
@@ -54,6 +56,7 @@ function buildCampaignSnapshot(
 
   return {
     scenarioId: campaign.scenarioId,
+    difficulty: campaign.difficulty,
     turn: campaign.turn,
     gold: campaign.resources[0].gold,
     grain: campaign.resources[0].grain,
@@ -71,6 +74,7 @@ function buildCampaignSnapshot(
     guanduFortified: campaign.guanduFortified,
     yuanYanliangDebuffTurns: campaign.yuanYanliangDebuffTurns,
     activeEvent: campaign.activeEvent,
+    clashBanner,
     ending: campaign.ending,
     lastLog: campaign.lastLog,
     fireOverlayActive,
@@ -192,6 +196,7 @@ export default function App() {
     if (savedCampaign) {
       campaign.hydrate(savedCampaign);
     }
+    campaign.setDifficulty(initialSettings.difficulty);
     const persistCampaign = () => {
       saveCampaignSave(campaign.serialize());
     };
@@ -221,6 +226,9 @@ export default function App() {
     let tabHidden = document.hidden;
     let activeMode: 'campaign' | 'battle' = 'campaign';
     let fireOverlayTimer = 0;
+    let pendingClashCfg: BattleLaunchConfig | null = null;
+    let pendingClashBanner: BattleClashBanner | null = null;
+    let clashTimerId: number | null = null;
 
     const pushBattleSnapshot = () => {
       useGameStore.getState().syncSnapshot(buildHudSnapshot(world, currentFps, currentDrawCalls));
@@ -228,13 +236,20 @@ export default function App() {
     const pushCampaignSnapshot = () => {
       useGameStore
         .getState()
-        .syncCampaign(buildCampaignSnapshot(campaign, fireOverlayTimer > 0));
+        .syncCampaign(buildCampaignSnapshot(campaign, fireOverlayTimer > 0, pendingClashBanner));
     };
 
-    const launchCampaignBattle = (cfg: BattleLaunchConfig) => {
-      audioManager.unlock();
-      audioManager.playWarDrum();
-      audioManager.playPaperFold();
+    const clearPendingClash = () => {
+      if (clashTimerId !== null) {
+        window.clearTimeout(clashTimerId);
+        clashTimerId = null;
+      }
+      pendingClashCfg = null;
+      pendingClashBanner = null;
+    };
+
+    const commitCampaignBattle = (cfg: BattleLaunchConfig) => {
+      clearPendingClash();
       const theme = getBattleThemeForNode(cfg.nodeId, campaign.scenarioId);
       sceneManager.setBattleTheme(theme);
       world.setTheme(theme);
@@ -250,6 +265,27 @@ export default function App() {
       audioManager.setAmbientPaused(false);
       useGameStore.getState().setSceneMode('battle', 'campaign', cfg.title, theme);
       pushBattleSnapshot();
+    };
+
+    const launchCampaignBattle = (cfg: BattleLaunchConfig) => {
+      clearPendingClash();
+      audioManager.unlock();
+      audioManager.playWarDrum();
+      audioManager.playPaperFold();
+      const node = campaign.getNode(cfg.nodeId);
+      if (node) campaignRenderer.focusOn(node.x, node.z);
+      const sc = campaign.scenario;
+      pendingClashCfg = cfg;
+      pendingClashBanner = {
+        title: cfg.title,
+        playerName: `${sc.playerFactionName}军`,
+        enemyName: sc.enemyArmyShort,
+        isPlayerAttacker: cfg.playerIsAttacker,
+      };
+      pushCampaignSnapshot();
+      clashTimerId = window.setTimeout(() => {
+        if (pendingClashCfg) commitCampaignBattle(pendingClashCfg);
+      }, 720);
     };
 
     const triggerFireBurstIfNeeded = () => {
@@ -534,12 +570,17 @@ export default function App() {
         if (partial.volume !== undefined) audioManager.setVolume(next.volume);
         if (partial.muted !== undefined) audioManager.setMuted(next.muted);
         if (partial.armyScale !== undefined) world.setArmyScale(next.armyScale);
+        if (partial.difficulty !== undefined) {
+          campaign.setDifficulty(next.difficulty);
+          pushCampaignSnapshot();
+        }
       },
     });
 
     useGameStore.getState().setCampaignActions({
       switchScenario: (id) => {
         if (id === campaign.scenarioId) return;
+        clearPendingClash();
         audioManager.unlock();
         audioManager.playPaperFold();
         persistCampaign();
@@ -547,10 +588,14 @@ export default function App() {
         if (!(savedTarget && campaign.hydrate(savedTarget) && campaign.scenarioId === id)) {
           campaign.switchScenario(id);
         }
+        campaign.setDifficulty(useGameStore.getState().settings.difficulty);
         saveLastScenarioId(id);
         fireOverlayTimer = 0;
         persistCampaign();
         pushCampaignSnapshot();
+      },
+      skipClash: () => {
+        if (pendingClashCfg) commitCampaignBattle(pendingClashCfg);
       },
       selectLegion: (legionId) => {
         campaign.selectLegion(legionId);
@@ -662,8 +707,10 @@ export default function App() {
         pushCampaignSnapshot();
       },
       restartCampaign: () => {
+        clearPendingClash();
         clearCampaignSave(campaign.scenarioId);
         campaign.reset(campaign.scenarioId);
+        campaign.setDifficulty(useGameStore.getState().settings.difficulty);
         fireOverlayTimer = 0;
         persistCampaign();
         pushCampaignSnapshot();
@@ -763,6 +810,7 @@ export default function App() {
 
     return () => {
       disposed = true;
+      clearPendingClash();
       cancelAnimationFrame(rafId);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       inputController.dispose();

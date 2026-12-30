@@ -8,6 +8,7 @@ import {
 import type { GeneralId } from '../data/generals';
 import {
   getScenarioConfig,
+  isScenarioId,
   type ScenarioConfig,
   type ScenarioId,
 } from '../data/scenarios';
@@ -99,6 +100,7 @@ export interface BattleOutcomeWriteback {
 }
 
 export type CampaignEnding = null | 'victory' | 'defeat';
+export type CampaignDifficulty = 'normal' | 'hard';
 
 const VALID_EVENT_IDS: readonly CampaignEventId[] = [
   'baima',
@@ -107,6 +109,9 @@ const VALID_EVENT_IDS: readonly CampaignEventId[] = [
   'chibi_arrows',
   'chibi_wind',
   'chibi_fire',
+  'yiling_camp',
+  'yiling_heat',
+  'yiling_fire',
 ];
 
 export interface CampaignSaveData {
@@ -162,6 +167,7 @@ const MAX_UNITS_PER_LEGION = 12;
 
 export class CampaignState {
   scenarioId: ScenarioId = 'guandu';
+  difficulty: CampaignDifficulty = 'normal';
   turn = 1;
   resources: Record<Faction, { gold: number; grain: number }> = {
     0: { gold: 600, grain: 400 },
@@ -200,12 +206,16 @@ export class CampaignState {
     this.reset(scenarioId);
   }
 
+  setDifficulty(difficulty: CampaignDifficulty): void {
+    this.difficulty = difficulty === 'hard' ? 'hard' : 'normal';
+  }
+
   switchScenario(scenarioId: ScenarioId): void {
     this.reset(scenarioId);
   }
 
   reset(scenarioId: ScenarioId = this.scenarioId): void {
-    this.scenarioId = scenarioId === 'chibi' ? 'chibi' : 'guandu';
+    this.scenarioId = isScenarioId(scenarioId) ? scenarioId : 'guandu';
     const sc = this.scenario;
 
     this.turn = 1;
@@ -340,15 +350,16 @@ export class CampaignState {
   getNetIncome(faction: Faction): { gold: number; grain: number } {
     let gold = 0;
     let grain = 0;
+    const enemyIncomeMult = faction === 1 && this.difficulty === 'hard' ? 1.25 : 1.0;
     for (let i = 0; i < this.nodes.length; i++) {
       const n = this.nodes[i];
       if (n.owner === faction) {
-        gold += n.goldIncome;
-        grain += n.grainIncome;
+        gold += Math.round(n.goldIncome * enemyIncomeMult);
+        grain += Math.round(n.grainIncome * enemyIncomeMult);
         if (n.building) {
           const b = BUILDING_CONFIGS[n.building];
-          gold += b.goldBonus;
-          grain += b.grainBonus;
+          gold += Math.round(b.goldBonus * enemyIncomeMult);
+          grain += Math.round(b.grainBonus * enemyIncomeMult);
         }
       }
     }
@@ -1058,7 +1069,7 @@ export class CampaignState {
       return false;
     }
 
-    const targetScenarioId: ScenarioId = d.scenarioId === 'chibi' ? 'chibi' : 'guandu';
+    const targetScenarioId: ScenarioId = isScenarioId(d.scenarioId) ? d.scenarioId : 'guandu';
     this.reset(targetScenarioId);
     this.turn = Math.max(1, Math.floor(d.turn));
     this.resources = {

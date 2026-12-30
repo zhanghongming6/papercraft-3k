@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { ArmyScale, BattlePhase, BattleReportData, DeployPresetId } from '../core/battle/BattleWorld';
 import type { GeneralCutInInfo } from '../core/battle/GeneralSystem';
 import type {
+  CampaignDifficulty,
   CampaignEnding,
   CampaignLegion,
   CampaignSaveData,
@@ -11,7 +12,7 @@ import type {
 } from '../core/campaign/CampaignState';
 import type { CampaignEventModalData } from '../core/campaign/EventSystem';
 import type { NodeBuildingId, StratagemId } from '../core/data/guanduMap';
-import type { ScenarioId } from '../core/data/scenarios';
+import { isScenarioId, type ScenarioId } from '../core/data/scenarios';
 import type { FormationType, UnitType } from '../core/data/units';
 import type { BattleThemeId, PerformanceMode, ShadowQuality } from '../render/SceneManager';
 
@@ -55,6 +56,7 @@ export interface GameSettings {
   armyScale: ArmyScale;
   shadowQuality: ShadowQuality;
   perfMode: PerformanceMode;
+  difficulty: CampaignDifficulty;
   tiltShift: boolean;
   volume: number;
   muted: boolean;
@@ -80,8 +82,16 @@ export interface PlayerLegionSummary {
   generals: string[];
 }
 
+export interface BattleClashBanner {
+  title: string;
+  playerName: string;
+  enemyName: string;
+  isPlayerAttacker: boolean;
+}
+
 export interface CampaignSnapshot {
   scenarioId: ScenarioId;
+  difficulty: CampaignDifficulty;
   turn: number;
   gold: number;
   grain: number;
@@ -99,6 +109,7 @@ export interface CampaignSnapshot {
   guanduFortified: boolean;
   yuanYanliangDebuffTurns: number;
   activeEvent: CampaignEventModalData | null;
+  clashBanner: BattleClashBanner | null;
   ending: CampaignEnding;
   lastLog: string;
   fireOverlayActive: boolean;
@@ -114,6 +125,7 @@ export interface CampaignActions {
   useStratagem: (stratagemId: StratagemId, targetNodeId: number) => void;
   endTurn: () => void;
   resolveEventChoice: (eventId: string, choiceId: string) => void;
+  skipClash: () => void;
   enterSandbox: () => void;
   returnToCampaign: () => void;
   restartCampaign: () => void;
@@ -167,7 +179,8 @@ const LAST_SCENARIO_KEY = 'papercraft3k_last_scenario_v1';
 
 export function loadLastScenarioId(): ScenarioId {
   try {
-    return localStorage.getItem(LAST_SCENARIO_KEY) === 'chibi' ? 'chibi' : 'guandu';
+    const raw = localStorage.getItem(LAST_SCENARIO_KEY);
+    return isScenarioId(raw) ? raw : 'guandu';
   } catch {
     return 'guandu';
   }
@@ -196,7 +209,7 @@ export function loadCampaignSave(scenarioId: ScenarioId): unknown | null {
 
 export function saveCampaignSave(data: CampaignSaveData): void {
   try {
-    const sid: ScenarioId = data.scenarioId === 'chibi' ? 'chibi' : 'guandu';
+    const sid: ScenarioId = isScenarioId(data.scenarioId) ? data.scenarioId : 'guandu';
     localStorage.setItem(`${CAMPAIGN_SAVE_PREFIX}${sid}`, JSON.stringify(data));
     localStorage.setItem(LAST_SCENARIO_KEY, sid);
   } catch {
@@ -219,6 +232,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   armyScale: 1,
   shadowQuality: 'high',
   perfMode: 'balanced',
+  difficulty: 'normal',
   tiltShift: true,
   volume: 0.7,
   muted: false,
@@ -324,6 +338,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   report: null,
   campaign: {
     scenarioId: 'guandu',
+    difficulty: 'normal',
     turn: 1,
     gold: 600,
     grain: 400,
@@ -341,6 +356,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
     guanduFortified: false,
     yuanYanliangDebuffTurns: 0,
     activeEvent: null,
+    clashBanner: null,
     ending: null,
     lastLog: '',
     fireOverlayActive: false,
@@ -378,6 +394,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
     useStratagem: noop,
     endTurn: noop,
     resolveEventChoice: noop,
+    skipClash: noop,
     enterSandbox: noop,
     returnToCampaign: noop,
     restartCampaign: noop,

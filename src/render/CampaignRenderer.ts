@@ -817,7 +817,11 @@ export class CampaignRenderer {
     );
 
     const rand = seededRand(99202);
-    const allNodes = [...SCENARIOS.guandu.nodes, ...SCENARIOS.chibi.nodes];
+    const allNodes = [
+      ...SCENARIOS.guandu.nodes,
+      ...SCENARIOS.chibi.nodes,
+      ...SCENARIOS.yiling.nodes,
+    ];
     let placed = 0;
     for (let i = 0; i < 720 && placed < 64; i++) {
       const x = (rand() * 2 - 1) * 54;

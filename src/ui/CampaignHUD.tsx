@@ -13,6 +13,7 @@ import { getUnitConfig } from '../core/data/units';
 import { useGameStore } from '../store/useGameStore';
 import {
   BuildingIcon,
+  ClashSwordsIcon,
   CoinIcon,
   GrainIcon,
   ScrollIcon,
@@ -50,7 +51,8 @@ export function CampaignHUD() {
   const enemy = campaign.nodeEnemyLegion;
 
   const legTotalTroops = leg ? leg.units.reduce((acc, u) => acc + u.count, 0) : 0;
-  const isActionBlocked = Boolean(campaign.activeEvent) || Boolean(campaign.ending);
+  const isActionBlocked =
+    Boolean(campaign.activeEvent) || Boolean(campaign.ending) || Boolean(campaign.clashBanner);
   const showNodeAttackers =
     Boolean(node) &&
     node!.id !== leg?.nodeId &&
@@ -593,6 +595,33 @@ export function CampaignHUD() {
       {/* Wuchao Full-screen Paper Fire Flash */}
       {campaign.fireOverlayActive && (
         <div className="pointer-events-none fixed inset-0 z-40 animate-pulse bg-gradient-to-t from-[#d94826]/45 via-[#f4a236]/20 to-transparent" />
+      )}
+
+      {/* Brief 0.72s papercraft swords clash transition before entering battle */}
+      {campaign.clashBanner && (
+        <div
+          onClick={campaignActions.skipClash}
+          className="animate-dialog-backdrop fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-[#1c130c]/55 p-4 backdrop-blur-[2px]"
+        >
+          <div className="animate-clash-pop xuan-dialog-surface flex min-w-[360px] flex-col items-center rounded border-2 border-[#d4af37] px-8 py-5 text-center shadow-[0_24px_48px_rgba(18,10,4,0.55)]">
+            <div className="mb-1 text-[11px] font-bold tracking-[0.25em] text-[#7c5c34]">
+              {campaign.clashBanner.isPlayerAttacker ? '主动出击 · 决战将启' : '敌军来袭 · 迎敌布阵'}
+            </div>
+            <div className="flex items-center gap-5">
+              <span className="text-lg font-extrabold tracking-widest text-[#2b4c7e]">
+                {campaign.clashBanner.playerName}
+              </span>
+              <ClashSwordsIcon size={54} />
+              <span className="text-lg font-extrabold tracking-widest text-[#a62c2b]">
+                {campaign.clashBanner.enemyName}
+              </span>
+            </div>
+            <div className="mt-1 text-xl font-extrabold tracking-[0.2em] text-[#231f20]">
+              {campaign.clashBanner.title}
+            </div>
+            <div className="mt-1 text-[10px] text-[#7c5c34]/80">点击立即进入战场</div>
+          </div>
+        </div>
       )}
 
       {/* Historical Event Scroll Dialog */}

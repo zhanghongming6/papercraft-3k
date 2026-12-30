@@ -317,7 +317,8 @@ export class GeneralSystem {
 
     switch (cfg.id) {
       case 'caocao':
-      case 'zhouyu': {
+      case 'zhouyu':
+      case 'liubei': {
         // 魏武号令: +25 morale & clear routing for allies within 30m
         for (let i = 0; i < squads.length; i++) {
           const ally = squads[i];
@@ -345,7 +346,8 @@ export class GeneralSystem {
         break;
       }
       case 'guojia':
-      case 'zhugeliang': {
+      case 'zhugeliang':
+      case 'luxun': {
         // 十胜火计: spawn 10m fire zone targeting nearest enemy within 45m
         let tx = gx;
         let tz = gz + (myFaction === 0 ? -24 : 24);
@@ -365,7 +367,8 @@ export class GeneralSystem {
         break;
       }
       case 'xuchu':
-      case 'huanggai': {
+      case 'huanggai':
+      case 'zhangfei': {
         // 虎痴狂袭: 60 AoE damage & forced knockback within 10m
         this.applyAoEKnockbackDamage(gx, gz, cfg.radius, 60, myFaction, sq, squads, store);
         break;
@@ -405,7 +408,8 @@ export class GeneralSystem {
         break;
       }
       case 'zhanghe':
-      case 'caoren': {
+      case 'caoren':
+      case 'lvmeng': {
         // 巧变固守: friendly infantry within 25m gain +40% armor for 12s
         for (let i = 0; i < squads.length; i++) {
           const ally = squads[i];
