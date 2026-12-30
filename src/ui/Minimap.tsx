@@ -47,6 +47,7 @@ export function Minimap({ worldRef, sceneManagerRef }: MinimapProps) {
 
   useEffect(() => {
     const draw = () => {
+      if (document.hidden) return;
       const canvas = canvasRef.current;
       const world = worldRef.current;
       const sceneManager = sceneManagerRef.current;

@@ -11,6 +11,7 @@ import {
 } from './papercraft/paperkit-3d.js';
 
 export type ShadowQuality = 'off' | 'medium' | 'high';
+export type PerformanceMode = 'eco' | 'balanced' | 'high';
 export type BattleThemeId = 'plains' | 'wuchao_night' | 'river_ford' | 'fortress';
 
 export const BATTLE_THEME_LABELS: Record<BattleThemeId, string> = {
@@ -545,6 +546,8 @@ export class SceneManager {
   private readonly terrainMat: THREE.MeshLambertMaterial;
   private readonly themeGroundTextures = new Map<BattleThemeId, THREE.CanvasTexture>();
   private currentTheme: BattleThemeId = 'plains';
+  private perfMode: PerformanceMode = 'balanced';
+  private tiltShiftEnabled = true;
   private readonly propMaterials: THREE.Material[] = [];
   private readonly propTextures: THREE.Texture[] = [];
 
@@ -572,9 +575,9 @@ export class SceneManager {
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
-      powerPreference: 'high-performance',
+      powerPreference: 'default',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     this.renderer.setSize(
       container.clientWidth || window.innerWidth,
       container.clientHeight || window.innerHeight
@@ -613,8 +616,8 @@ export class SceneManager {
       maxPenumbra: 1.5,
       minPenumbra: 0.03,
       sheet: 0.35,
-      blockerSamples: 12,
-      filterSamples: 18,
+      blockerSamples: 6,
+      filterSamples: 10,
     });
 
     this.paperMaps = createPaperTextures(this.renderer);
@@ -665,8 +668,9 @@ export class SceneManager {
       saturation: 0.96,
       edgeLine: 0.2,
       edgeLineColor: '#3a291c',
-      ao: 0.14,
+      ao: 0.12,
       aoRadius: 1.8,
+      taps: 14,
       grain: 0.01,
       vignette: 0.05,
     });
@@ -912,8 +916,20 @@ export class SceneManager {
     }
   }
 
+  setPerformanceMode(mode: PerformanceMode): void {
+    this.perfMode = mode;
+    const cap = mode === 'eco' ? 1.0 : mode === 'balanced' ? 1.25 : 1.5;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cap));
+    this.handleResize();
+    this.post.o.ao = mode === 'eco' ? 0 : mode === 'balanced' ? 0.12 : 0.16;
+    this.post.o.taps = mode === 'eco' ? 10 : mode === 'balanced' ? 14 : 18;
+    this.post.o.maxBlur = this.tiltShiftEnabled ? (mode === 'eco' ? 9 : 12) : 0;
+    this.post.apply();
+  }
+
   setTiltShift(enabled: boolean): void {
-    this.post.o.maxBlur = enabled ? 12 : 0;
+    this.tiltShiftEnabled = enabled;
+    this.post.o.maxBlur = enabled ? (this.perfMode === 'eco' ? 9 : 12) : 0;
     this.post.apply();
   }
 

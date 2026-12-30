@@ -10,7 +10,7 @@ import type {
 } from '../core/campaign/CampaignState';
 import type { CampaignEventModalData } from '../core/campaign/EventSystem';
 import type { FormationType, UnitType } from '../core/data/units';
-import type { BattleThemeId, ShadowQuality } from '../render/SceneManager';
+import type { BattleThemeId, PerformanceMode, ShadowQuality } from '../render/SceneManager';
 
 export type SceneMode = 'campaign' | 'battle';
 export type BattleOrigin = 'campaign' | 'sandbox';
@@ -51,6 +51,7 @@ export interface DuelBannerHUD {
 export interface GameSettings {
   armyScale: ArmyScale;
   shadowQuality: ShadowQuality;
+  perfMode: PerformanceMode;
   tiltShift: boolean;
   volume: number;
   muted: boolean;
@@ -181,6 +182,7 @@ export function clearCampaignSave(): void {
 const DEFAULT_SETTINGS: GameSettings = {
   armyScale: 1,
   shadowQuality: 'high',
+  perfMode: 'balanced',
   tiltShift: true,
   volume: 0.7,
   muted: false,

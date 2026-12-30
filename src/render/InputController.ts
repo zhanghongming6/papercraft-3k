@@ -371,6 +371,9 @@ export class InputController {
           clampedEndZ,
           { minZ, snapImmediate: isDeploy, preferNorthFacing: isDeploy && !e.altKey }
         );
+        if (isDeploy) {
+          this.battleRenderer.markDirty();
+        }
         const mx = (this.rightStartWorldX + this.hitPoint.x) * 0.5;
         const mz = (clampedStartZ + clampedEndZ) * 0.5;
         this.battleRenderer.triggerMoveStamp(mx, mz);

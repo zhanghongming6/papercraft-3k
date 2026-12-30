@@ -189,6 +189,7 @@ export default function App() {
       saveCampaignSave(campaign.serialize());
     };
     const sceneManager = new SceneManager(container);
+    sceneManager.setPerformanceMode(initialSettings.perfMode);
     sceneManager.setShadowQuality(initialSettings.shadowQuality);
     sceneManager.setTiltShift(initialSettings.tiltShift);
 
@@ -209,6 +210,8 @@ export default function App() {
 
     let currentFps = 0;
     let currentDrawCalls = 0;
+    let currentPerfMode = initialSettings.perfMode;
+    let tabHidden = document.hidden;
     let activeMode: 'campaign' | 'battle' = 'campaign';
     let fireOverlayTimer = 0;
 
@@ -358,6 +361,7 @@ export default function App() {
         if (activeMode === 'battle') {
           audioManager.unlock();
           if (world.rotateSelectedSquads(deltaRad)) {
+            battleRenderer.markDirty();
             audioManager.playPaperFold();
             pushBattleSnapshot();
           }
@@ -404,6 +408,7 @@ export default function App() {
       },
       setFormation: (formation) => {
         world.setSelectedFormation(formation);
+        battleRenderer.markDirty();
         audioManager.playPaperFold();
         pushBattleSnapshot();
       },
@@ -442,6 +447,7 @@ export default function App() {
       applyDeployPreset: (preset) => {
         audioManager.unlock();
         if (world.applyDeployPreset(preset)) {
+          battleRenderer.markDirty();
           audioManager.playPaperFold();
           pushBattleSnapshot();
         }
@@ -449,6 +455,7 @@ export default function App() {
       rotateSelected: (deltaRad) => {
         audioManager.unlock();
         if (world.rotateSelectedSquads(deltaRad)) {
+          battleRenderer.markDirty();
           audioManager.playPaperFold();
           pushBattleSnapshot();
         }
@@ -494,6 +501,11 @@ export default function App() {
       applySettings: (partial: Partial<GameSettings>) => {
         const next: GameSettings = { ...useGameStore.getState().settings, ...partial };
         useGameStore.getState().setSettingsState(next);
+        if (partial.perfMode !== undefined) {
+          currentPerfMode = next.perfMode;
+          sceneManager.setPerformanceMode(next.perfMode);
+          campaignRenderer.setPerformanceMode(next.perfMode);
+        }
         if (partial.shadowQuality !== undefined) {
           sceneManager.setShadowQuality(next.shadowQuality);
           campaignRenderer.setShadowQuality(next.shadowQuality);
@@ -606,6 +618,7 @@ export default function App() {
       },
     });
 
+    campaignRenderer.setPerformanceMode(initialSettings.perfMode);
     campaignRenderer.setShadowQuality(initialSettings.shadowQuality);
     campaignRenderer.setTiltShift(initialSettings.tiltShift);
 
@@ -621,9 +634,33 @@ export default function App() {
     let hudSyncTimer = 0;
     let disposed = false;
 
+    const onVisibilityChange = () => {
+      tabHidden = document.hidden;
+      if (tabHidden) {
+        audioManager.setAmbientPaused(true);
+      } else {
+        lastTime = performance.now();
+        audioManager.setAmbientPaused(activeMode === 'battle' && (world.paused || world.phase === 'ended'));
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     const animate = (now: number) => {
       if (disposed) return;
       rafId = requestAnimationFrame(animate);
+      if (tabHidden) return;
+
+      // Smart FPS cap prevents 120/144 Hz laptops from spinning fans on static views.
+      const targetFps =
+        activeMode === 'campaign'
+          ? currentPerfMode === 'high'
+            ? 60
+            : 30
+          : currentPerfMode === 'eco'
+            ? 30
+            : 60;
+      const minFrameMs = 1000 / targetFps;
+      if (now - lastTime < minFrameMs * 0.92) return;
 
       const dt = Math.min(0.1, (now - lastTime) * 0.001);
       lastTime = now;
@@ -675,6 +712,7 @@ export default function App() {
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       inputController.dispose();
       campaignRenderer.dispose();
       battleRenderer.dispose();

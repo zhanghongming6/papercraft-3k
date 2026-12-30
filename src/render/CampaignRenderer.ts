@@ -7,7 +7,7 @@ import {
   createPostRoadMaterial,
   type PaperTextureSet,
 } from './PaperMaterials';
-import type { ShadowQuality } from './SceneManager';
+import type { PerformanceMode, ShadowQuality } from './SceneManager';
 import {
   PaperPost,
   boxFold,
@@ -589,6 +589,10 @@ export class CampaignRenderer {
   private camHeight = 76;
 
   private readonly keys = new Set<string>();
+  private readonly activeLegionIds = new Set<string>();
+  private forceShadowRefresh = true;
+  private tiltShiftEnabled = true;
+  private perfMode: PerformanceMode = 'balanced';
   private midDragging = false;
   private midLastX = 0;
   private midLastY = 0;
@@ -1243,13 +1247,30 @@ export class CampaignRenderer {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (!enabled) {
+    if (enabled) {
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = true;
+      this.forceShadowRefresh = true;
+    } else {
+      this.renderer.shadowMap.autoUpdate = true;
+      this.renderer.shadowMap.needsUpdate = true;
       this.keys.clear();
       this.midDragging = false;
     }
   }
 
+  setPerformanceMode(mode: PerformanceMode): void {
+    this.perfMode = mode;
+    this.post.o.ao = mode === 'eco' ? 0 : mode === 'balanced' ? 0.12 : 0.16;
+    this.post.o.taps = mode === 'eco' ? 10 : mode === 'balanced' ? 14 : 18;
+    this.post.o.maxBlur = this.tiltShiftEnabled ? (mode === 'eco' ? 9 : 13) : 0;
+    this.post.apply();
+    this.handleResize();
+    this.forceShadowRefresh = true;
+  }
+
   setShadowQuality(quality: ShadowQuality): void {
+    this.forceShadowRefresh = true;
     if (quality === 'off') {
       this.renderer.shadowMap.enabled = false;
       this.lights.key.castShadow = false;
@@ -1268,13 +1289,15 @@ export class CampaignRenderer {
   }
 
   setTiltShift(enabled: boolean): void {
-    this.post.o.maxBlur = enabled ? 13 : 0;
+    this.tiltShiftEnabled = enabled;
+    this.post.o.maxBlur = enabled ? (this.perfMode === 'eco' ? 9 : 13) : 0;
     this.post.apply();
   }
 
   syncAndRender(state: CampaignState, dt: number): void {
     this.elapsed += dt;
     this.uTime.value = this.elapsed;
+    let shadowDirty = this.forceShadowRefresh || this.elapsed < 3.0;
 
     // Update all springy pop-up hinges (cities, bridges, hills, pines)
     for (let i = 0; i < this.hinges.length; i++) {
@@ -1302,6 +1325,7 @@ export class CampaignRenderer {
         this.camTargetX += (this.desiredTargetX - this.camTargetX) * damp;
         this.camTargetZ += (this.desiredTargetZ - this.camTargetZ) * damp;
         this.updateCamera();
+        shadowDirty = true;
       }
     }
 
@@ -1346,6 +1370,7 @@ export class CampaignRenderer {
 
       // Refresh nameplate sprite dynamically on capture or Wuchao burn
       if (vis.lastOwner !== node.owner || vis.lastTag !== node.tag) {
+        shadowDirty = true;
         vis.lastOwner = node.owner;
         vis.lastTag = node.tag;
         const ownerColor = node.owner === 0 ? '#2b4c7e' : node.owner === 1 ? '#a62c2b' : '#7b7265';
@@ -1365,6 +1390,7 @@ export class CampaignRenderer {
 
       const targetReveal = node.revealed ? 1 : 0;
       if (vis.revealAnim !== targetReveal) {
+        shadowDirty = true;
         vis.revealAnim += (targetReveal - vis.revealAnim) * Math.min(1, dt * 4.5);
         if (Math.abs(targetReveal - vis.revealAnim) < 0.01) vis.revealAnim = targetReveal;
       }
@@ -1409,14 +1435,14 @@ export class CampaignRenderer {
       }
     }
 
-    const activeIds = new Set<string>();
+    this.activeLegionIds.clear();
     for (let i = 0; i < state.legions.length; i++) {
       const leg = state.legions[i];
       if (leg.units.length === 0) continue;
       const node = state.getNode(leg.nodeId);
       if (!node) continue;
 
-      activeIds.add(leg.id);
+      this.activeLegionIds.add(leg.id);
       const vis = this.getOrCreateLegionVisual(leg.id, leg.faction);
       vis.group.visible = leg.faction === 0 || node.revealed;
 
@@ -1427,10 +1453,14 @@ export class CampaignRenderer {
         vis.curX = tx;
         vis.curZ = tz;
         vis.initialized = true;
+        shadowDirty = true;
       } else {
         const lerpK = 1 - Math.exp(-8 * dt);
-        vis.curX += (tx - vis.curX) * lerpK;
-        vis.curZ += (tz - vis.curZ) * lerpK;
+        const dx = (tx - vis.curX) * lerpK;
+        const dz = (tz - vis.curZ) * lerpK;
+        if (Math.hypot(dx, dz) > 0.04) shadowDirty = true;
+        vis.curX += dx;
+        vis.curZ += dz;
       }
 
       const bob = Math.sin(this.elapsed * 2.8 + i) * 0.1;
@@ -1442,11 +1472,16 @@ export class CampaignRenderer {
     }
 
     this.legionVisuals.forEach((vis, id) => {
-      if (!activeIds.has(id)) {
+      if (!this.activeLegionIds.has(id)) {
         vis.group.visible = false;
         vis.hitMesh.visible = false;
       }
     });
+
+    if (shadowDirty && this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.forceShadowRefresh = false;
+    }
 
     this.post.render(this.elapsed);
   }
@@ -1550,6 +1585,7 @@ export class CampaignRenderer {
     e.preventDefault();
     this.camHeight = Math.max(38, Math.min(108, this.camHeight + e.deltaY * 0.04));
     this.updateCamera();
+    this.forceShadowRefresh = true;
   };
 
   dispose(): void {

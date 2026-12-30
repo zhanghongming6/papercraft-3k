@@ -1,6 +1,12 @@
 import type { ArmyScale } from '../core/battle/BattleWorld';
-import type { ShadowQuality } from '../render/SceneManager';
+import type { PerformanceMode, ShadowQuality } from '../render/SceneManager';
 import { useGameStore } from '../store/useGameStore';
+
+const PERF_OPTIONS: { value: PerformanceMode; label: string; desc: string }[] = [
+  { value: 'eco', label: '节能', desc: '30fps·低发热' },
+  { value: 'balanced', label: '均衡', desc: '60fps·推荐' },
+  { value: 'high', label: '高画质', desc: '高清晰度' },
+];
 
 const SCALE_OPTIONS: { value: ArmyScale; label: string; desc: string }[] = [
   { value: 0.5, label: '轻量', desc: '500v500' },
@@ -36,6 +42,28 @@ export function SettingsModal() {
           >
             ×
           </button>
+        </div>
+
+        {/* Performance / Thermal Mode */}
+        <div className="mb-4">
+          <div className="mb-1.5 text-xs font-semibold">性能与降发热（实时）</div>
+          <div className="grid grid-cols-3 gap-2">
+            {PERF_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => applySettings({ perfMode: opt.value })}
+                className={`cursor-pointer rounded border px-2 py-1.5 text-center text-xs transition ${
+                  settings.perfMode === opt.value
+                    ? 'border-[#d4af37] bg-[#2b4c7e] text-[#f8f2e4]'
+                    : 'border-[#231f20]/25 bg-[#faf4e8] hover:bg-[#e5d4b3]'
+                }`}
+              >
+                <div className="font-semibold">{opt.label}</div>
+                <div className="text-[10px] opacity-80">{opt.desc}</div>
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Army Scale */}

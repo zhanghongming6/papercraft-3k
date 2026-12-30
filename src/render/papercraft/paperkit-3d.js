@@ -1101,7 +1101,7 @@ export function fitShadow(lights, center) {
 export const LENS_DEFAULTS = {
   // depth of field. band / ramp = fractions of the height of a 16:9 frame (post.bandScale converts them for another
   // shape); maxBlur = radius in px for a 1080 px short side
-  focusBand: 0.26, ramp: 0.34, maxBlur: 14, nearGain: 1.6, farGain: 1.0, depthWeight: 0.8, taps: 40, highlightBoost: 0.35,
+  focusBand: 0.26, ramp: 0.34, maxBlur: 14, nearGain: 1.6, farGain: 1.0, depthWeight: 0.8, taps: 14, highlightBoost: 0.35,
   // light falloff across the frame (warmer, brighter toward the key side), as a fraction at the frame edge
   falloff: 0.12, falloffTint: 0.07,
   // silhouette depth line: a thin darker line where a card stands in front of something further away
@@ -1194,14 +1194,14 @@ float contactAO( vec2 uv, vec2 texel ) {
   float R = uAo.y;
   vec2 rUv = R * uProjXY / ( 2.0 * max( -P.z, 1e-3 ) );
   float phi = ign( gl_FragCoord.xy * 1.37 ) * 6.2831853, occ = 0.0;
-  for ( int i = 0; i < 10; i ++ ) {
-    float r = sqrt( ( float( i ) + 0.5 ) / 10.0 ), t = float( i ) * 2.39996323 + phi;
+  for ( int i = 0; i < 6; i ++ ) {
+    float r = sqrt( ( float( i ) + 0.5 ) / 6.0 ), t = float( i ) * 2.39996323 + phi;
     vec3 v = viewAt( uv + vec2( cos( t ), sin( t ) ) * r * rUv ) - P;
     float dv = dot( v, v );
     float fall = clamp( 1.0 - dv / ( R * R ), 0.0, 1.0 );
     occ += min( max( dot( v, N ) - uAo.z, 0.0 ) / ( dv + 1e-4 ) * R, 1.6 ) * fall;
   }
-  return clamp( 1.0 - uAo.x * occ / 10.0, 0.0, 1.0 );
+  return clamp( 1.0 - uAo.x * occ / 6.0, 0.0, 1.0 );
 }
 vec3 worldAt( vec2 uv, float depth ) {
   vec4 v = uInvProj * vec4( uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0 );
@@ -1350,14 +1350,17 @@ export class PaperPost {
     u.uVignetteColor.value.copy(displayColor(o.vignetteColor));
     u.uSharpen.value = o.sharpen;
     this.dof.uniforms.uBoost.value = o.highlightBoost;
+    const taps = Math.min(18, Math.max(8, Math.round(o.taps)));
+    if (this.dof.defines.TAPS !== taps) { this.dof.defines.TAPS = taps; this.dof.needsUpdate = true; }
   }
   setSize(w, h) {
     const pr = this.renderer.getPixelRatio(), W = Math.max(2, Math.round(w * pr)), H = Math.max(2, Math.round(h * pr));
-    this.rtScene.setSize(W, H); this.rtDof.setSize(W, H);
+    this.rtScene.setSize(W, H);
+    // Half-resolution DOF target cuts fragment cost by 75% while keeping the blur silky.
+    this.rtDof.setSize(Math.max(2, Math.round(W * 0.5)), Math.max(2, Math.round(H * 0.5)));
     this.dof.uniforms.uRes.value.set(W, H);
-    this.H = H; this.S = Math.min(W, H);   // the short side: a 9:16 frame blurs like a 16:9 one of the same width
-    // a big frame blurs over more pixels: more taps keep the blur smooth (recompiles once per size class)
-    const taps = Math.round(this.o.taps * Math.min(2.5, Math.max(1, this.S / 1080)));
+    this.H = H; this.S = Math.min(W, H);
+    const taps = Math.min(18, Math.max(8, Math.round(this.o.taps)));
     if (this.dof.defines.TAPS !== taps) { this.dof.defines.TAPS = taps; this.dof.needsUpdate = true; }
   }
   render(time = 0) {
@@ -1385,9 +1388,14 @@ export class PaperPost {
     renderer.render(scene, camera);
     this.lastSceneDrawCalls = renderer.info.render.calls;
     if (this.view === 1) { this.quad.material = this.debug; renderer.setRenderTarget(null); renderer.render(this.quad, this.quadCam); return; }
-    this.quad.material = this.dof;
-    renderer.setRenderTarget(this.rtDof);
-    renderer.render(this.quad, this.quadCam);
+    if (o.maxBlur <= 0.01) {
+      g.tColor.value = this.rtScene.texture;
+    } else {
+      this.quad.material = this.dof;
+      renderer.setRenderTarget(this.rtDof);
+      renderer.render(this.quad, this.quadCam);
+      g.tColor.value = this.rtDof.texture;
+    }
     this.quad.material = this.grade;
     renderer.setRenderTarget(null);
     renderer.render(this.quad, this.quadCam);

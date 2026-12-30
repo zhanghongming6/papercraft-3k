@@ -386,6 +386,7 @@ export class BattleRenderer {
   private readonly colorRouteWhite = new THREE.Color(0xf8f6f0);
 
   private foldElapsed = 0;
+  private soldiersDirty = true;
   private stampActive = false;
   private stampElapsed = 0;
   private stampX = 0;
@@ -622,8 +623,13 @@ export class BattleRenderer {
     this.bindWorld(world);
   }
 
+  markDirty(): void {
+    this.soldiersDirty = true;
+  }
+
   triggerPopUpTransition(): void {
     this.foldElapsed = 0;
+    this.soldiersDirty = true;
     this.uniforms.uFoldProgress.value = 0;
   }
 
@@ -678,6 +684,7 @@ export class BattleRenderer {
     if (this.bannerMesh.instanceColor) this.bannerMesh.instanceColor.needsUpdate = true;
 
     this.foldElapsed = 0;
+    this.soldiersDirty = true;
     this.uniforms.uFoldProgress.value = 0;
   }
 
@@ -763,42 +770,51 @@ export class BattleRenderer {
     const kbYArr = store.knockbackY;
     const atkAnimArr = store.attackAnim;
 
+    const needSoldierSync =
+      this.soldiersDirty ||
+      this.foldElapsed < 0.9 ||
+      (world.phase === 'fighting' && !world.paused) ||
+      world.phase === 'ended';
+
     this.scratchScale.set(1, 1, 1);
 
-    for (let i = 0; i < active; i++) {
-      const ix = pxArr[i] + (xArr[i] - pxArr[i]) * alpha;
-      const iz = pzArr[i] + (zArr[i] - pzArr[i]) * alpha;
+    if (needSoldierSync) {
+      for (let i = 0; i < active; i++) {
+        const ix = pxArr[i] + (xArr[i] - pxArr[i]) * alpha;
+        const iz = pzArr[i] + (zArr[i] - pzArr[i]) * alpha;
 
-      let df = fArr[i] - pfArr[i];
-      if (df > Math.PI) df -= Math.PI * 2;
-      else if (df < -Math.PI) df += Math.PI * 2;
-      const facing = pfArr[i] + df * alpha;
+        let df = fArr[i] - pfArr[i];
+        if (df > Math.PI) df -= Math.PI * 2;
+        else if (df < -Math.PI) df += Math.PI * 2;
+        const facing = pfArr[i] + df * alpha;
 
-      const batchIdx = this.soldierBatchType[i];
-      const slot = this.soldierBatchSlot[i];
-      const batch = this.batches[batchIdx];
+        const batchIdx = this.soldierBatchType[i];
+        const slot = this.soldierBatchSlot[i];
+        const batch = this.batches[batchIdx];
 
-      this.scratchPos.set(ix, getTerrainHeight(ix, iz) + kbYArr[i], iz);
-      this.scratchQuat.setFromAxisAngle(this.yAxis, facing);
-      const tilt = atkAnimArr[i];
-      if (tilt > 0.01) {
-        this.scratchTiltQuat.setFromAxisAngle(this.xAxis, Math.sin(tilt * Math.PI) * 0.34);
-        this.scratchQuat.multiply(this.scratchTiltQuat);
+        this.scratchPos.set(ix, getTerrainHeight(ix, iz) + kbYArr[i], iz);
+        this.scratchQuat.setFromAxisAngle(this.yAxis, facing);
+        const tilt = atkAnimArr[i];
+        if (tilt > 0.01) {
+          this.scratchTiltQuat.setFromAxisAngle(this.xAxis, Math.sin(tilt * Math.PI) * 0.34);
+          this.scratchQuat.multiply(this.scratchTiltQuat);
+        }
+        this.scratchMat4.compose(this.scratchPos, this.scratchQuat, this.scratchScale);
+        batch.mesh.setMatrixAt(slot, this.scratchMat4);
+
+        (batch.foldAngleAttr.array as Float32Array)[slot] = foldArr[i];
+        (batch.moveSpeedAttr.array as Float32Array)[slot] = Math.hypot(vxArr[i], vzArr[i]);
       }
-      this.scratchMat4.compose(this.scratchPos, this.scratchQuat, this.scratchScale);
-      batch.mesh.setMatrixAt(slot, this.scratchMat4);
 
-      (batch.foldAngleAttr.array as Float32Array)[slot] = foldArr[i];
-      (batch.moveSpeedAttr.array as Float32Array)[slot] = Math.hypot(vxArr[i], vzArr[i]);
-    }
-
-    for (let t = 0; t < this.batches.length; t++) {
-      const b = this.batches[t];
-      if (b.count > 0) {
-        b.mesh.instanceMatrix.needsUpdate = true;
-        b.foldAngleAttr.needsUpdate = true;
-        b.moveSpeedAttr.needsUpdate = true;
+      for (let t = 0; t < this.batches.length; t++) {
+        const b = this.batches[t];
+        if (b.count > 0) {
+          b.mesh.instanceMatrix.needsUpdate = true;
+          b.foldAngleAttr.needsUpdate = true;
+          b.moveSpeedAttr.needsUpdate = true;
+        }
       }
+      this.soldiersDirty = false;
     }
 
     // Update squad banners (routing flips flag white, dead hides) and selection ground highlights
