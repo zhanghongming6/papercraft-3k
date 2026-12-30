@@ -3,6 +3,7 @@ import { FORMATION_CONFIGS, FORMATION_ORDER, isFormationAllowed } from '../core/
 import { UNIT_GENERAL, type UnitType } from '../core/data/units';
 import { BATTLE_THEME_LABELS } from '../render/SceneManager';
 import { useGameStore } from '../store/useGameStore';
+import { DeployPresetDiagram, FormationDiagram, RotateIcon } from './PapercraftIcons';
 
 const DEPLOY_PRESETS: { id: DeployPresetId; label: string; title: string }[] = [
   { id: 'balanced', label: '衡阵', title: '盾前枪后弓殿，骑兵分守两翼' },
@@ -141,10 +142,11 @@ export function BattleHUD() {
                 type="button"
                 disabled={selectedSquadIds.length === 0}
                 onClick={() => actions.rotateSelected(-Math.PI / 4)}
-                title="旋转选中部队朝向 (R 顺时针 / Shift+R 逆时针)"
-                className="cursor-pointer whitespace-nowrap rounded border border-[#231f20]/30 bg-[#efe3ca] px-2 py-1 font-medium text-[#231f20] transition hover:bg-[#e5d4b3] disabled:cursor-not-allowed disabled:opacity-45"
+                title="旋转朝向 (R / Shift+R)"
+                className="flex cursor-pointer items-center gap-1 whitespace-nowrap rounded border border-[#231f20]/30 bg-[#efe3ca] px-2 py-1 font-medium text-[#231f20] transition hover:bg-[#e5d4b3] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                旋转 (R)
+                <RotateIcon size={12} />
+                <span>R</span>
               </button>
             </>
           ) : phase === 'fighting' ? (
@@ -206,24 +208,19 @@ export function BattleHUD() {
         </div>
 
         {phase === 'deploy' && (
-          <div className="flex flex-col items-center gap-1">
-            <div className="flex items-center gap-1 whitespace-nowrap rounded border border-[#231f20]/25 bg-[#f2e8d5]/90 px-2 py-1 text-[11px] shadow-sm backdrop-blur-[2px]">
-              <span className="mr-0.5 font-semibold text-[#231f20]/70">一键布阵</span>
-              {DEPLOY_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  title={p.title}
-                  onClick={() => actions.applyDeployPreset(p.id)}
-                  className="cursor-pointer whitespace-nowrap rounded border border-[#231f20]/25 bg-[#faf4e8] px-2 py-0.5 font-medium text-[#231f20] transition hover:border-[#2b4c7e] hover:bg-[#e5d4b3]"
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <div className="pointer-events-none whitespace-nowrap rounded bg-[#231f20]/65 px-2.5 py-0.5 text-[10px] text-[#f8f2e4]/95 shadow-sm">
-              右键点/拖布阵（默认面敌，Alt自由转向）· R旋转 · Esc取消拖阵
-            </div>
+          <div className="flex items-center gap-1 whitespace-nowrap rounded border border-[#231f20]/25 bg-[#f2e8d5]/92 px-2 py-1 text-[10px] shadow-sm backdrop-blur-[2px]">
+            {DEPLOY_PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                title={`${p.label}：${p.title}（右键拖阵默认面敌，Alt自由转向，Esc取消）`}
+                onClick={() => actions.applyDeployPreset(p.id)}
+                className="flex cursor-pointer items-center gap-1 whitespace-nowrap rounded border border-[#231f20]/20 bg-[#faf4e8] px-2 py-1 font-semibold text-[#231f20] transition hover:border-[#2b4c7e] hover:bg-[#e5d4b3]"
+              >
+                <DeployPresetDiagram id={p.id} />
+                <span>{p.label}</span>
+              </button>
+            ))}
           </div>
         )}
       </div>
@@ -315,7 +312,7 @@ export function BattleHUD() {
                       disabled={!compatible}
                       onClick={() => actions.setFormation(formId)}
                       title={cfg.shortDesc}
-                      className={`rounded border px-2.5 py-1 text-xs font-medium transition ${
+                      className={`flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium transition ${
                         !compatible
                           ? 'cursor-not-allowed border-[#231f20]/15 bg-[#e5d9c3]/50 text-[#231f20]/30'
                           : active
@@ -323,6 +320,7 @@ export function BattleHUD() {
                             : 'cursor-pointer border-[#231f20]/30 bg-[#efe3ca] text-[#231f20] hover:border-[#2b4c7e] hover:bg-[#e5d4b3]'
                       }`}
                     >
+                      <FormationDiagram id={formId} />
                       <span>{cfg.name}</span>
                     </button>
                   );

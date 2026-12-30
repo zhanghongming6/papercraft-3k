@@ -9,6 +9,20 @@ import {
 } from '../core/data/guanduMap';
 import { getUnitConfig } from '../core/data/units';
 import { useGameStore } from '../store/useGameStore';
+import {
+  BuildingIcon,
+  CoinIcon,
+  EventIllustration,
+  GrainIcon,
+  StratagemIcon,
+} from './PapercraftIcons';
+
+const BUILDING_SHORT_LABEL = {
+  granary: '粮仓',
+  market: '市集',
+  watchtower: '箭楼',
+  stable: '马场',
+} as const;
 
 function formatSigned(v: number): string {
   return v >= 0 ? `+${v}` : `${v}`;
@@ -44,14 +58,16 @@ export function CampaignHUD() {
         </div>
 
         <div className="flex items-center gap-4 tabular-nums">
-          <span>
-            钱币：<strong className="text-[#8a6815]">{campaign.gold}</strong>{' '}
+          <span className="flex items-center gap-1">
+            <CoinIcon size={15} />
+            <strong className="text-[#8a6815]">{campaign.gold}</strong>
             <span className={campaign.netGold >= 0 ? 'text-[#3f7a4d]' : 'text-[#a62c2b]'}>
               ({formatSigned(campaign.netGold)})
             </span>
           </span>
-          <span>
-            粮草：<strong className="text-[#3f7a4d]">{campaign.grain}</strong>{' '}
+          <span className="flex items-center gap-1">
+            <GrainIcon size={15} />
+            <strong className="text-[#3f7a4d]">{campaign.grain}</strong>
             <span className={campaign.netGrain >= 0 ? 'text-[#3f7a4d]' : 'text-[#a62c2b]'}>
               ({formatSigned(campaign.netGrain)})
             </span>
@@ -111,12 +127,11 @@ export function CampaignHUD() {
       </div>
 
       {/* Left Army Switcher, Node Inspector & Command Panel */}
-      <div className="fixed left-4 top-20 z-20 flex max-h-[calc(100vh-148px)] w-[288px] flex-col gap-2.5 overflow-y-auto rounded border-2 border-[#231f20]/35 bg-[#f2e8d5]/94 p-3.5 text-xs shadow-lg backdrop-blur-[2px]">
+      <div className="fixed left-4 top-20 z-20 flex max-h-[calc(100vh-148px)] w-[268px] flex-col gap-2 overflow-y-auto rounded border-2 border-[#231f20]/35 bg-[#f2e8d5]/94 p-3 text-xs shadow-lg backdrop-blur-[2px]">
         {/* Friendly Legion Quick Switcher */}
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between text-[11px] font-bold text-[#2b4c7e]">
-            <span>我方军团（{campaign.playerLegions.length}）</span>
-            <span className="text-[10px] font-normal text-[#5c5347]">点击切换</span>
+            <span>我军（{campaign.playerLegions.length}）</span>
           </div>
           {campaign.playerLegions.length === 0 ? (
             <div className="rounded border border-[#231f20]/15 bg-[#faf4e8]/60 px-2 py-1.5 text-[11px] text-[#7b7265]">
@@ -180,12 +195,18 @@ export function CampaignHUD() {
             </div>
 
             {node.revealed ? (
-              <div className="flex justify-between tabular-nums text-[11px] text-[#231f20]/85">
-                <span>钱产出 +{node.goldIncome}</span>
-                <span>粮产出 +{node.grainIncome}</span>
+              <div className="flex gap-4 tabular-nums text-[11px] text-[#231f20]/85">
+                <span className="flex items-center gap-1">
+                  <CoinIcon size={13} /> +{node.goldIncome}
+                </span>
+                <span className="flex items-center gap-1">
+                  <GrainIcon size={13} /> +{node.grainIncome}
+                </span>
               </div>
             ) : (
-              <div className="text-[11px] text-[#7b7265]">迷雾笼罩，未知详细产出与守军。</div>
+              <div className="inline-flex w-fit items-center gap-1 rounded bg-[#7b7265]/15 px-2 py-0.5 text-[10px] text-[#5c5347]">
+                <span>☁ 迷雾</span>
+              </div>
             )}
 
             {/* Enemy garrison info (visible only if revealed) */}
@@ -217,23 +238,23 @@ export function CampaignHUD() {
               </div>
             )}
 
-            {/* Node Building Construction (4 choose 1 on owned nodes) */}
+            {/* Node Building Construction (visual 4-tile icon grid) */}
             {node.owner === 0 && node.revealed && !isActionBlocked && (
-              <div className="rounded border border-[#8a6815]/35 bg-[#fff8e6]/80 p-2">
-                <div className="mb-1 flex items-center justify-between text-[10px] font-bold text-[#7c5812]">
-                  <span>据点营建</span>
-                  {node.building && (
-                    <span className="rounded bg-[#8a6815] px-1.5 py-0.5 text-[9px] text-[#fff8ee]">
-                      已建：{BUILDING_CONFIGS[node.building].name}
-                    </span>
-                  )}
-                </div>
+              <div className="rounded border border-[#8a6815]/35 bg-[#fff8e6]/80 p-1.5">
                 {node.building ? (
-                  <div className="text-[10px] text-[#5c5347]">
-                    效果：{BUILDING_CONFIGS[node.building].desc}
+                  <div className="flex items-center gap-2 px-1 py-0.5">
+                    <BuildingIcon id={node.building} size={22} />
+                    <div className="flex flex-col leading-tight">
+                      <span className="text-[11px] font-bold text-[#7c5812]">
+                        {BUILDING_CONFIGS[node.building].name}
+                      </span>
+                      <span className="text-[9px] text-[#5c5347]">
+                        {BUILDING_CONFIGS[node.building].desc}
+                      </span>
+                    </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-1">
+                  <div className="grid grid-cols-4 gap-1">
                     {BUILDING_ORDER.map((bId) => {
                       const bCfg = BUILDING_CONFIGS[bId];
                       const canBuild = campaign.gold >= bCfg.costGold;
@@ -242,19 +263,17 @@ export function CampaignHUD() {
                           key={bId}
                           type="button"
                           disabled={!canBuild}
-                          title={bCfg.desc}
+                          title={`${bCfg.name}：${bCfg.desc}（${bCfg.costGold}钱）`}
                           onClick={() => campaignActions.buildStructure(node.id, bId)}
-                          className={`rounded border px-1.5 py-1 text-left text-[10px] transition ${
+                          className={`flex flex-col items-center gap-0.5 rounded border px-1 py-1 text-[9px] transition ${
                             canBuild
                               ? 'cursor-pointer border-[#8a6815]/40 bg-[#faf4e8] hover:border-[#8a6815] hover:bg-[#efe0c4]'
-                              : 'cursor-not-allowed border-[#231f20]/10 bg-[#dfd1b5]/40 text-[#231f20]/35'
+                              : 'cursor-not-allowed border-[#231f20]/10 bg-[#dfd1b5]/40 opacity-45'
                           }`}
                         >
-                          <div className="flex items-center justify-between font-bold">
-                            <span>{bCfg.name}</span>
-                            <span className="tabular-nums text-[9px] text-[#8a6815]">{bCfg.costGold}</span>
-                          </div>
-                          <div className="text-[9px] opacity-80">{bCfg.desc}</div>
+                          <BuildingIcon id={bId} size={20} />
+                          <span className="font-bold leading-none">{BUILDING_SHORT_LABEL[bId]}</span>
+                          <span className="tabular-nums text-[8px] text-[#8a6815]">{bCfg.costGold}</span>
                         </button>
                       );
                     })}
@@ -263,7 +282,7 @@ export function CampaignHUD() {
               </div>
             )}
 
-            {/* Paper Stratagem Cards (1 per turn) */}
+            {/* Paper Stratagem Cards (visual stamp cards) */}
             {!isActionBlocked && (
               (() => {
                 const friendlyAtNode = campaign.playerLegions.find((pl) => pl.nodeId === node.id);
@@ -275,20 +294,16 @@ export function CampaignHUD() {
                 });
                 if (applicable.length === 0) return null;
                 return (
-                  <div className="rounded border border-[#231f20]/25 bg-[#efe3ca]/75 p-2">
-                    <div className="mb-1 flex items-center justify-between text-[10px] font-bold text-[#231f20]/85">
-                      <span>纸艺锦囊</span>
-                      <span
-                        className={`rounded px-1 py-0 text-[9px] ${
-                          campaign.stratagemUsedThisTurn
-                            ? 'bg-[#7b7265]/25 text-[#5c5347]'
-                            : 'bg-[#a62c2b]/15 text-[#a62c2b]'
-                        }`}
-                      >
-                        {campaign.stratagemUsedThisTurn ? '本回合已用' : '每回限1次'}
-                      </span>
+                  <div className="rounded border border-[#231f20]/25 bg-[#efe3ca]/75 p-1.5">
+                    <div className="mb-1 flex items-center justify-between text-[10px] font-bold text-[#231f20]/80">
+                      <span>锦囊</span>
+                      {campaign.stratagemUsedThisTurn && (
+                        <span className="rounded bg-[#7b7265]/25 px-1 text-[9px] text-[#5c5347]">
+                          已用
+                        </span>
+                      )}
                     </div>
-                    <div className="flex flex-col gap-1">
+                    <div className="flex gap-1">
                       {applicable.map((sid) => {
                         const cfg = STRATAGEM_CONFIGS[sid];
                         const canCast =
@@ -300,21 +315,26 @@ export function CampaignHUD() {
                             key={sid}
                             type="button"
                             disabled={!canCast}
-                            title={cfg.desc}
+                            title={`${cfg.name}：${cfg.desc}`}
                             onClick={() => campaignActions.useStratagem(sid, node.id)}
-                            className={`rounded border px-2 py-1 text-left text-[10px] transition ${
+                            className={`flex flex-1 flex-col items-center gap-0.5 rounded border px-1.5 py-1.5 text-[10px] transition ${
                               canCast
                                 ? 'cursor-pointer border-[#a62c2b]/50 bg-[#faf4e8] hover:border-[#a62c2b] hover:bg-[#a62c2b] hover:text-[#f8f2e4]'
-                                : 'cursor-not-allowed border-[#231f20]/10 bg-[#dfd1b5]/40 text-[#231f20]/35'
+                                : 'cursor-not-allowed border-[#231f20]/10 bg-[#dfd1b5]/40 opacity-45'
                             }`}
                           >
-                            <div className="flex items-center justify-between font-bold">
-                              <span>{cfg.name}</span>
-                              <span className="tabular-nums text-[9px] opacity-85">
-                                {cfg.costGold}钱{cfg.costGrain > 0 ? `/${cfg.costGrain}粮` : ''}
-                              </span>
-                            </div>
-                            <div className="text-[9px] opacity-80">{cfg.desc}</div>
+                            <StratagemIcon id={sid} size={20} />
+                            <span className="font-bold leading-none">{cfg.name}</span>
+                            <span className="flex items-center gap-1 tabular-nums text-[8px] opacity-85">
+                              <CoinIcon size={10} />
+                              {cfg.costGold}
+                              {cfg.costGrain > 0 && (
+                                <>
+                                  <GrainIcon size={10} />
+                                  {cfg.costGrain}
+                                </>
+                              )}
+                            </span>
                           </button>
                         );
                       })}
@@ -414,12 +434,12 @@ export function CampaignHUD() {
             <div className="border-t border-[#231f20]/15 pt-2">
               <div className="mb-1 text-[10px] font-bold text-[#231f20]/75">出击 / 行军指令</div>
               {leg.movesLeft <= 0 ? (
-                <div className="rounded border border-[#231f20]/15 bg-[#faf4e8]/60 px-2 py-1.5 text-[10px] text-[#5c5347]">
-                  本回合行动力已耗尽，可切换其他军团或结束回合。
+                <div className="rounded bg-[#7b7265]/15 px-2 py-1 text-center text-[10px] text-[#5c5347]">
+                  已行动
                 </div>
               ) : campaign.reachableTargets.length === 0 ? (
-                <div className="rounded border border-[#231f20]/15 bg-[#faf4e8]/60 px-2 py-1.5 text-[10px] text-[#5c5347]">
-                  周围暂无可出击据点。
+                <div className="rounded bg-[#7b7265]/15 px-2 py-1 text-center text-[10px] text-[#5c5347]">
+                  无可达目标
                 </div>
               ) : (
                 <div className="flex flex-col gap-1">
@@ -515,13 +535,12 @@ export function CampaignHUD() {
         )}
       </div>
 
-      {/* Bottom-left Campaign Log */}
-      <div className="pointer-events-none fixed bottom-4 left-4 z-20 max-w-[460px] rounded border border-[#231f20]/25 bg-[#f2e8d5]/88 px-3.5 py-2 text-xs text-[#231f20]/90 shadow-sm backdrop-blur-[2px]">
-        <div className="font-medium">{campaign.lastLog}</div>
-        <div className="mt-0.5 text-[10px] text-[#231f20]/60">
-          可在左侧点选「出击/行军」指令，或左/右键点击地图高亮据点 · 滚轮缩放
+      {/* Bottom-left Compact Campaign Log Pill */}
+      {campaign.lastLog && (
+        <div className="pointer-events-none fixed bottom-4 left-4 z-20 max-w-[420px] truncate rounded border border-[#231f20]/25 bg-[#f2e8d5]/88 px-3 py-1.5 text-[11px] font-medium text-[#231f20]/90 shadow-sm backdrop-blur-[2px]">
+          {campaign.lastLog}
         </div>
-      </div>
+      )}
 
       {/* Bottom-right Vermilion Seal End-Turn Button */}
       <button
@@ -545,10 +564,11 @@ export function CampaignHUD() {
             <div className="mb-1 text-[11px] font-semibold tracking-[0.2em] text-[#a62c2b]">
               {campaign.activeEvent.subtitle}
             </div>
-            <h2 className="mb-3 border-b border-[#231f20]/20 pb-2 text-2xl font-extrabold tracking-widest">
+            <h2 className="mb-2 border-b border-[#231f20]/20 pb-1.5 text-2xl font-extrabold tracking-widest">
               {campaign.activeEvent.title}
             </h2>
-            <p className="mb-5 text-sm leading-relaxed text-[#231f20]/90">
+            <EventIllustration id={campaign.activeEvent.id} />
+            <p className="mb-4 text-xs leading-relaxed text-[#231f20]/85">
               {campaign.activeEvent.body}
             </p>
             <div className="flex flex-col gap-2.5">

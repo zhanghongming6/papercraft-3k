@@ -17,17 +17,17 @@ export function TutorialOverlay() {
   if (tutorial.dismissed) return null;
 
   const steps = [
-    { done: tutorial.step1, text: '① 左键点击或框选一支己方步兵方阵' },
-    { done: tutorial.step2, text: '② 右键按住拖动地面，拉宽阵型并下达移动指令' },
-    { done: tutorial.step3, text: '③ 按空格键暂停，选中骑兵并右键点击敌军发起包抄' },
+    { done: tutorial.step1, text: '① 选步兵' },
+    { done: tutorial.step2, text: '② 右键拖阵' },
+    { done: tutorial.step3, text: '③ 空格包抄' },
   ];
 
   const activeIdx = steps.findIndex((s) => !s.done);
 
   return (
     <div
-      className={`pointer-events-auto fixed left-1/2 z-20 flex max-w-[calc(100vw-380px)] -translate-x-1/2 items-center gap-2.5 rounded border border-[#231f20]/25 bg-[#f2e8d5]/88 px-3 py-1.5 text-[11px] shadow-sm backdrop-blur-[2px] ${
-        phase === 'deploy' ? 'top-[184px]' : 'top-[128px]'
+      className={`pointer-events-auto fixed left-1/2 z-20 flex max-w-[calc(100vw-380px)] -translate-x-1/2 items-center gap-2 rounded border border-[#231f20]/25 bg-[#f2e8d5]/88 px-2.5 py-1 text-[10px] shadow-sm backdrop-blur-[2px] ${
+        phase === 'deploy' ? 'top-[164px]' : 'top-[128px]'
       }`}
     >
       {tutorial.completedBanner ? (

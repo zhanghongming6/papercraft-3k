@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CampaignState, MapNodeState } from '../core/campaign/CampaignState';
-import { BUILDING_CONFIGS, GUANDU_NODES } from '../core/data/guanduMap';
+import { BUILDING_CONFIGS, GUANDU_NODES, type NodeBuildingId } from '../core/data/guanduMap';
 import {
   PAPER_PALETTE,
   createInkWaterMaterial,
@@ -37,6 +37,12 @@ interface NodeVisual {
   labelSprite: THREE.Sprite;
   lastOwner: number | null;
   lastTag: string;
+  buildingType: NodeBuildingId | null;
+  buildingHinge: HingeHandle | null;
+  sabotageFlames: THREE.Group;
+  fxRing: THREE.Mesh;
+  fxRingMat: THREE.MeshBasicMaterial;
+  fxRingAge: number;
   wuchaoFlames?: THREE.Group;
 }
 
@@ -46,8 +52,15 @@ interface LegionVisual {
   hitMesh: THREE.Mesh;
   ringMesh: THREE.Mesh;
   unsupplyRing: THREE.Mesh;
+  sealRing: THREE.Mesh;
   curX: number;
   curZ: number;
+  startX: number;
+  startZ: number;
+  targetX: number;
+  targetZ: number;
+  hopT: number;
+  lastMovesLeft: number;
   initialized: boolean;
 }
 
@@ -1019,6 +1032,87 @@ export class CampaignRenderer {
     return { group, bannerMat };
   }
 
+  private buildMiniatureStructure(type: NodeBuildingId): THREE.Group {
+    const g = new THREE.Group();
+    if (type === 'granary') {
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 1.25, 1.9, 8),
+        paperMaterial({ color: '#e5d0a1' })
+      );
+      base.position.y = 0.95;
+      base.castShadow = true;
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(1.45, 1.15, 8),
+        paperMaterial({ color: '#c99d4a' })
+      );
+      roof.position.y = 2.45;
+      roof.castShadow = true;
+      g.add(base, roof);
+    } else if (type === 'market') {
+      const stall = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3, 1.25, 1.6),
+        paperMaterial({ color: '#f2e8d5' })
+      );
+      stall.position.y = 0.625;
+      stall.castShadow = true;
+      const awning = new THREE.Mesh(
+        new THREE.ConeGeometry(1.9, 0.95, 4),
+        paperMaterial({ color: '#a62c2b' })
+      );
+      awning.rotation.y = Math.PI / 4;
+      awning.position.y = 1.72;
+      awning.castShadow = true;
+      const coin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.32, 0.12, 10),
+        paperMaterial({ color: '#d4af37' })
+      );
+      coin.rotation.x = Math.PI / 2;
+      coin.position.set(0, 2.55, 0);
+      g.add(stall, awning, coin);
+    } else if (type === 'watchtower') {
+      const tower = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.68, 1.05, 3.3, 4),
+        paperMaterial({ color: '#8f6a44' })
+      );
+      tower.rotation.y = Math.PI / 4;
+      tower.position.y = 1.65;
+      tower.castShadow = true;
+      const deck = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9, 0.32, 1.9),
+        paperMaterial({ color: '#c7a36e' })
+      );
+      deck.position.y = 3.25;
+      const cap = new THREE.Mesh(
+        new THREE.ConeGeometry(1.65, 1.1, 4),
+        paperMaterial({ color: '#2b4c7e' })
+      );
+      cap.rotation.y = Math.PI / 4;
+      cap.position.y = 3.95;
+      cap.castShadow = true;
+      g.add(tower, deck, cap);
+    } else {
+      const shed = new THREE.Mesh(
+        new THREE.BoxGeometry(2.5, 1.35, 1.7),
+        paperMaterial({ color: '#eadbc0' })
+      );
+      shed.position.y = 0.675;
+      shed.castShadow = true;
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(2.75, 0.38, 2.0),
+        paperMaterial({ color: '#6c492e' })
+      );
+      roof.position.y = 1.5;
+      roof.castShadow = true;
+      const fence = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 0.55, 0.14),
+        paperMaterial({ color: '#7c5636' })
+      );
+      fence.position.set(0, 0.28, 1.35);
+      g.add(shed, roof, fence);
+    }
+    return g;
+  }
+
   private buildMapObjects(state: CampaignState): void {
     if (this.nodeVisuals.size > 0) return;
 
@@ -1130,6 +1224,31 @@ export class CampaignRenderer {
         rootGroup.add(wuchaoFlames);
       }
 
+      const sabotageFlames = new THREE.Group();
+      for (let k = 0; k < 5; k++) {
+        const ang = (k / 5) * Math.PI * 2;
+        const flame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.95, 3.6, 5),
+          new THREE.MeshBasicMaterial({ color: k % 2 === 0 ? 0xf4a236 : 0xd94826 })
+        );
+        flame.position.set(Math.cos(ang) * 2.9, 1.9, Math.sin(ang) * 2.9);
+        sabotageFlames.add(flame);
+      }
+      sabotageFlames.visible = false;
+      rootGroup.add(sabotageFlames);
+
+      const fxRingMat = new THREE.MeshBasicMaterial({
+        color: PAPER_PALETTE.caoTrim,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const fxRing = new THREE.Mesh(new THREE.RingGeometry(1.4, 2.1, 28), fxRingMat);
+      fxRing.rotation.x = -Math.PI / 2;
+      fxRing.position.y = 0.22;
+      fxRing.visible = false;
+      rootGroup.add(fxRing);
+
       this.scene.add(rootGroup);
       this.nodeVisuals.set(node.id, {
         id: node.id,
@@ -1143,6 +1262,12 @@ export class CampaignRenderer {
         labelSprite,
         lastOwner: node.owner,
         lastTag: node.tag,
+        buildingType: null,
+        buildingHinge: null,
+        sabotageFlames,
+        fxRing,
+        fxRingMat,
+        fxRingAge: -1,
         wuchaoFlames,
       });
     }
@@ -1203,6 +1328,21 @@ export class CampaignRenderer {
     unsupplyRing.position.y = 0.14;
     group.add(unsupplyRing);
 
+    const sealRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.4, 3.5, 6),
+      new THREE.MeshBasicMaterial({
+        color: 0xa62c2b,
+        transparent: true,
+        opacity: 0.88,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    sealRing.rotation.x = -Math.PI / 2;
+    sealRing.position.y = 0.35;
+    sealRing.visible = false;
+    group.add(sealRing);
+
     const hitMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(2.6, 2.6, 5.8, 8),
       new THREE.MeshBasicMaterial({ visible: false })
@@ -1219,8 +1359,15 @@ export class CampaignRenderer {
       hitMesh,
       ringMesh,
       unsupplyRing,
+      sealRing,
       curX: 0,
       curZ: 0,
+      startX: 0,
+      startZ: 0,
+      targetX: 0,
+      targetZ: 0,
+      hopT: 1,
+      lastMovesLeft: 1,
       initialized: false,
     };
     this.legionVisuals.set(id, vis);
@@ -1444,6 +1591,66 @@ export class CampaignRenderer {
           });
         }
       }
+
+      // 3D miniature building pop-up on hinge spring
+      if (vis.buildingType !== node.building) {
+        if (vis.buildingHinge) {
+          vis.group.remove(vis.buildingHinge.group);
+          const hIdx = this.hinges.indexOf(vis.buildingHinge);
+          if (hIdx >= 0) this.hinges.splice(hIdx, 1);
+          vis.buildingHinge = null;
+        }
+        vis.buildingType = node.building;
+        if (node.building) {
+          const mini = this.buildMiniatureStructure(node.building);
+          const hnd = hinge(mini, {
+            at: new THREE.Vector3(-3.6, 0, -2.1),
+            open: 0,
+            size: 0.45,
+          });
+          hnd.set(1, 0);
+          this.hinges.push(hnd);
+          vis.group.add(hnd.group);
+          vis.buildingHinge = hnd;
+          vis.fxRingAge = 0;
+          vis.fxRing.visible = true;
+          shadowDirty = true;
+        }
+      }
+      if (vis.buildingHinge && Math.abs((vis.buildingHinge.p ?? 1) - 1) > 0.01) {
+        shadowDirty = true;
+      }
+
+      // 3D flickering flames when sabotaged by 火计袭粮
+      const wantSabotage = node.sabotagedTurns > 0;
+      if (vis.sabotageFlames.visible !== wantSabotage) {
+        vis.sabotageFlames.visible = wantSabotage;
+        if (wantSabotage) {
+          vis.fxRingAge = 0;
+          vis.fxRing.visible = true;
+        }
+      }
+      if (wantSabotage) {
+        for (let k = 0; k < vis.sabotageFlames.children.length; k++) {
+          vis.sabotageFlames.children[k].scale.y =
+            0.7 + Math.sin(this.elapsed * 11 + k * 1.7 + node.id) * 0.38;
+        }
+      }
+
+      // Expanding golden burst ring animation
+      if (vis.fxRingAge >= 0) {
+        vis.fxRingAge += dt;
+        const dur = 0.65;
+        if (vis.fxRingAge >= dur) {
+          vis.fxRingAge = -1;
+          vis.fxRing.visible = false;
+        } else {
+          const p = vis.fxRingAge / dur;
+          const ease = 1 - Math.pow(1 - p, 3);
+          vis.fxRing.scale.setScalar(1.0 + ease * 4.4);
+          vis.fxRingMat.opacity = (1 - p) * 0.85;
+        }
+      }
     }
 
     this.activeLegionIds.clear();
@@ -1463,23 +1670,57 @@ export class CampaignRenderer {
       if (!vis.initialized) {
         vis.curX = tx;
         vis.curZ = tz;
+        vis.startX = tx;
+        vis.startZ = tz;
+        vis.targetX = tx;
+        vis.targetZ = tz;
+        vis.hopT = 1;
+        vis.lastMovesLeft = leg.movesLeft;
         vis.initialized = true;
         shadowDirty = true;
       } else {
-        const lerpK = 1 - Math.exp(-8 * dt);
-        const dx = (tx - vis.curX) * lerpK;
-        const dz = (tz - vis.curZ) * lerpK;
-        if (Math.hypot(dx, dz) > 0.04) shadowDirty = true;
-        vis.curX += dx;
-        vis.curZ += dz;
+        if (Math.hypot(tx - vis.targetX, tz - vis.targetZ) > 0.8) {
+          vis.startX = vis.curX;
+          vis.startZ = vis.curZ;
+          vis.targetX = tx;
+          vis.targetZ = tz;
+          vis.hopT = 0;
+        }
+        // Trigger celebratory golden ring when a friendly legion gets replenished by 鼓噪犒军
+        if (leg.faction === 0 && leg.movesLeft > vis.lastMovesLeft) {
+          const nv = this.nodeVisuals.get(node.id);
+          if (nv) {
+            nv.fxRingAge = 0;
+            nv.fxRing.visible = true;
+          }
+          vis.hopT = Math.min(vis.hopT, 0.25);
+        }
+        vis.lastMovesLeft = leg.movesLeft;
       }
 
-      const bob = Math.sin(this.elapsed * 2.8 + i) * 0.1;
+      let hopY = 0;
+      let pitch = 0;
+      if (vis.hopT < 1) {
+        vis.hopT = Math.min(1, vis.hopT + dt / 0.55);
+        const e = vis.hopT * vis.hopT * (3 - 2 * vis.hopT);
+        vis.curX = vis.startX + (vis.targetX - vis.startX) * e;
+        vis.curZ = vis.startZ + (vis.targetZ - vis.startZ) * e;
+        hopY = Math.sin(vis.hopT * Math.PI) * 3.6;
+        pitch = Math.sin(vis.hopT * Math.PI) * 0.16;
+        shadowDirty = true;
+      }
+
+      const bob = hopY + Math.sin(this.elapsed * 2.8 + i) * 0.1;
       vis.group.position.set(vis.curX, bob, vis.curZ);
+      vis.group.rotation.x = pitch;
       vis.hitMesh.userData.nodeId = leg.nodeId;
       vis.hitMesh.visible = vis.group.visible;
       vis.ringMesh.visible = state.selectedLegionId === leg.id;
       vis.unsupplyRing.visible = !leg.inSupply && Math.sin(this.elapsed * 6) > -0.2;
+      vis.sealRing.visible = leg.sealedTurns > 0;
+      if (leg.sealedTurns > 0) {
+        vis.sealRing.rotation.z = this.elapsed * 1.4;
+      }
     }
 
     this.legionVisuals.forEach((vis, id) => {
