@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CampaignState, MapNodeState } from '../core/campaign/CampaignState';
-import { GUANDU_NODES } from '../core/data/guanduMap';
+import { BUILDING_CONFIGS, GUANDU_NODES } from '../core/data/guanduMap';
 import {
   PAPER_PALETTE,
   createInkWaterMaterial,
@@ -586,7 +586,7 @@ export class CampaignRenderer {
   private camTargetZ = -2;
   private desiredTargetX = 0;
   private desiredTargetZ = -2;
-  private camHeight = 76;
+  private camHeight = 84;
 
   private readonly keys = new Set<string>();
   private readonly activeLegionIds = new Set<string>();
@@ -748,20 +748,20 @@ export class CampaignRenderer {
     });
 
     const spots: [number, number, number, number][] = [
-      [-48, -36, 1.3, 0.15],
-      [-34, -44, 1.25, 0.08],
-      [-18, -46, 1.15, -0.05],
-      [6, -44, 1.2, 0.1],
-      [24, -42, 1.15, -0.1],
-      [42, -36, 1.3, -0.22],
-      [-52, -16, 1.2, 1.35],
-      [-50, 10, 1.25, 1.48],
-      [-46, 30, 1.25, 1.2],
-      [52, -10, 1.2, -1.45],
-      [50, 18, 1.25, -1.35],
-      [42, 34, 1.2, -1.15],
-      [-28, 44, 1.15, 0.08],
-      [28, 43, 1.1, -0.08],
+      [-58, -42, 1.35, 0.16],
+      [-40, -50, 1.25, 0.08],
+      [-20, -50, 1.2, -0.05],
+      [2, -52, 1.25, 0.08],
+      [26, -50, 1.2, -0.1],
+      [48, -44, 1.3, -0.22],
+      [-60, -18, 1.25, 1.35],
+      [-60, 12, 1.3, 1.48],
+      [-52, 34, 1.25, 1.2],
+      [60, -14, 1.25, -1.45],
+      [58, 16, 1.25, -1.35],
+      [48, 36, 1.2, -1.15],
+      [-28, 48, 1.15, 0.08],
+      [28, 48, 1.1, -0.08],
     ];
 
     spots.forEach(([x, z, s, yaw], idx) => {
@@ -795,13 +795,13 @@ export class CampaignRenderer {
 
     const rand = seededRand(99202);
     let placed = 0;
-    for (let i = 0; i < 480 && placed < 56; i++) {
-      const x = (rand() * 2 - 1) * 48;
-      const z = (rand() * 2 - 1) * 40;
+    for (let i = 0; i < 640 && placed < 64; i++) {
+      const x = (rand() * 2 - 1) * 54;
+      const z = (rand() * 2 - 1) * 44;
       if (getRiverDist(x, z) < 6.0) continue;
       let tooClose = false;
       for (let n = 0; n < GUANDU_NODES.length; n++) {
-        if (Math.hypot(x - GUANDU_NODES[n].x, z - GUANDU_NODES[n].z) < 8.4) {
+        if (Math.hypot(x - GUANDU_NODES[n].x, z - GUANDU_NODES[n].z) < 7.6) {
           tooClose = true;
           break;
         }
@@ -929,7 +929,7 @@ export class CampaignRenderer {
         group.add(barn);
       }
     } else {
-      const isFort = node.id === 2 || node.id === 7;
+      const isFort = node.id === 2 || node.id === 7 || node.id === 14 || node.id === 15;
       const keep = boxFold({
         w: isFort ? 3.8 : 3.2,
         d: isFort ? 3.4 : 2.8,
@@ -978,7 +978,7 @@ export class CampaignRenderer {
         group.add(palisade);
       }
 
-      if (node.id === 4 || node.id === 5 || node.id === 6) {
+      if (node.id === 4 || node.id === 5 || node.id === 6 || node.id === 13 || node.id === 17) {
         const pier = platform({
           w: 2.2,
           d: 2.0,
@@ -1314,8 +1314,8 @@ export class CampaignRenderer {
       if (panX !== 0 || panZ !== 0) {
         const len = Math.hypot(panX, panZ);
         const speed = 36 + this.camHeight * 0.35;
-        this.desiredTargetX = Math.max(-32, Math.min(32, this.desiredTargetX + (panX / len) * speed * dt));
-        this.desiredTargetZ = Math.max(-26, Math.min(26, this.desiredTargetZ + (panZ / len) * speed * dt));
+        this.desiredTargetX = Math.max(-46, Math.min(46, this.desiredTargetX + (panX / len) * speed * dt));
+        this.desiredTargetZ = Math.max(-38, Math.min(38, this.desiredTargetZ + (panZ / len) * speed * dt));
       }
       const damp = 1 - Math.exp(-10 * dt);
       if (
@@ -1368,11 +1368,22 @@ export class CampaignRenderer {
             : 0x7b7265;
       vis.bannerMat.color.setHex(wantColor);
 
-      // Refresh nameplate sprite dynamically on capture or Wuchao burn
-      if (vis.lastOwner !== node.owner || vis.lastTag !== node.tag) {
+      // Refresh nameplate sprite dynamically on capture, building, sabotage, or seal
+      const enemyHere = state.getLegionAtNode(node.id, 1);
+      let displayTag = node.tag;
+      if (node.building) {
+        displayTag += `·${BUILDING_CONFIGS[node.building].shortTag}`;
+      }
+      if (node.sabotagedTurns > 0) {
+        displayTag += '·火袭';
+      }
+      if (enemyHere && enemyHere.sealedTurns > 0) {
+        displayTag += '·断道';
+      }
+      if (vis.lastOwner !== node.owner || vis.lastTag !== displayTag) {
         shadowDirty = true;
         vis.lastOwner = node.owner;
-        vis.lastTag = node.tag;
+        vis.lastTag = displayTag;
         const ownerColor = node.owner === 0 ? '#2b4c7e' : node.owner === 1 ? '#a62c2b' : '#7b7265';
         const oldIdx = this.hitMeshes.indexOf(vis.labelSprite);
         if (oldIdx >= 0) this.hitMeshes.splice(oldIdx, 1);
@@ -1380,7 +1391,7 @@ export class CampaignRenderer {
         vis.labelSprite.material.map?.dispose();
         vis.labelSprite.material.dispose();
 
-        const nextSprite = makeNameSprite(node.name, node.tag, ownerColor);
+        const nextSprite = makeNameSprite(node.name, displayTag, ownerColor);
         nextSprite.position.set(0, node.isCapital ? 10.6 : 8.5, 0);
         nextSprite.userData.nodeId = node.id;
         vis.group.add(nextSprite);
@@ -1570,8 +1581,8 @@ export class CampaignRenderer {
       this.midLastX = e.clientX;
       this.midLastY = e.clientY;
       const panScale = 0.0014 * this.camHeight;
-      this.desiredTargetX = Math.max(-32, Math.min(32, this.desiredTargetX - dx * panScale));
-      this.desiredTargetZ = Math.max(-26, Math.min(26, this.desiredTargetZ - dy * panScale));
+      this.desiredTargetX = Math.max(-46, Math.min(46, this.desiredTargetX - dx * panScale));
+      this.desiredTargetZ = Math.max(-38, Math.min(38, this.desiredTargetZ - dy * panScale));
       this.canvas.style.cursor = 'grabbing';
       return;
     }
@@ -1583,7 +1594,7 @@ export class CampaignRenderer {
   private readonly onWheel = (e: WheelEvent): void => {
     if (!this.enabled) return;
     e.preventDefault();
-    this.camHeight = Math.max(38, Math.min(108, this.camHeight + e.deltaY * 0.04));
+    this.camHeight = Math.max(38, Math.min(118, this.camHeight + e.deltaY * 0.04));
     this.updateCamera();
     this.forceShadowRefresh = true;
   };

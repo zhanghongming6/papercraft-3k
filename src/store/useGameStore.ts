@@ -9,6 +9,7 @@ import type {
   ReachableTargetSummary,
 } from '../core/campaign/CampaignState';
 import type { CampaignEventModalData } from '../core/campaign/EventSystem';
+import type { NodeBuildingId, StratagemId } from '../core/data/guanduMap';
 import type { FormationType, UnitType } from '../core/data/units';
 import type { BattleThemeId, PerformanceMode, ShadowQuality } from '../render/SceneManager';
 
@@ -90,6 +91,7 @@ export interface CampaignSnapshot {
   reachableTargets: ReachableTargetSummary[];
   attackersForSelectedNode: NodeAttackerOption[];
   forcedMarchArmed: boolean;
+  stratagemUsedThisTurn: boolean;
   wuchaoBurned: boolean;
   guanduFortified: boolean;
   yuanYanliangDebuffTurns: number;
@@ -104,6 +106,8 @@ export interface CampaignActions {
   orderMoveOrAttack: (legionId: string, targetNodeId: number, useForcedMarch?: boolean) => void;
   toggleForcedMarch: () => void;
   recruitUnit: (unitType: 0 | 1 | 2 | 3) => void;
+  buildStructure: (nodeId: number, buildingId: NodeBuildingId) => void;
+  useStratagem: (stratagemId: StratagemId, targetNodeId: number) => void;
   endTurn: () => void;
   resolveEventChoice: (eventId: string, choiceId: string) => void;
   enterSandbox: () => void;
@@ -298,6 +302,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
     reachableTargets: [],
     attackersForSelectedNode: [],
     forcedMarchArmed: false,
+    stratagemUsedThisTurn: false,
     wuchaoBurned: false,
     guanduFortified: false,
     yuanYanliangDebuffTurns: 0,
@@ -333,6 +338,8 @@ export const useGameStore = create<GameStoreState>((set) => ({
     orderMoveOrAttack: noop,
     toggleForcedMarch: noop,
     recruitUnit: noop,
+    buildStructure: noop,
+    useStratagem: noop,
     endTurn: noop,
     resolveEventChoice: noop,
     enterSandbox: noop,

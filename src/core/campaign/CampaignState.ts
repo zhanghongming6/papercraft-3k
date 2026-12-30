@@ -1,8 +1,12 @@
 import {
+  BUILDING_CONFIGS,
   GUANDU_NODES,
   INITIAL_LEGIONS,
   INITIAL_RESOURCES,
+  STRATAGEM_CONFIGS,
   UNIT_ECONOMY,
+  type NodeBuildingId,
+  type StratagemId,
 } from '../data/guanduMap';
 import type { GeneralId } from '../data/generals';
 import { getUnitConfig, type Faction } from '../data/units';
@@ -30,6 +34,23 @@ export interface MapNodeState {
   isWuchao: boolean;
   revealed: boolean;
   fortified: boolean;
+  building: NodeBuildingId | null;
+  sabotagedTurns: number;
+}
+
+export function getRecruitCost(
+  node: MapNodeState | null,
+  unitType: 0 | 1 | 2 | 3
+): { gold: number; grain: number } {
+  const econ = UNIT_ECONOMY[unitType];
+  if (unitType === 2 && node?.building === 'stable') {
+    const mult = 1 - BUILDING_CONFIGS.stable.cavalryDiscount;
+    return {
+      gold: Math.round(econ.recruitGold * mult),
+      grain: Math.round(econ.recruitGrain * mult),
+    };
+  }
+  return { gold: econ.recruitGold, grain: econ.recruitGrain };
 }
 
 export interface LegionUnit {
@@ -45,6 +66,7 @@ export interface CampaignLegion {
   nodeId: number;
   movesLeft: number;
   forcedMarchUsed: boolean;
+  sealedTurns: number;
   inSupply: boolean;
   units: LegionUnit[];
   generals: GeneralId[];
@@ -78,7 +100,7 @@ export type CampaignEnding = null | 'victory' | 'defeat';
 export type CampaignEventId = 'baima' | 'xuyou' | 'wuchao';
 
 export interface CampaignSaveData {
-  version: 1;
+  version: 2;
   turn: number;
   resources: Record<Faction, { gold: number; grain: number }>;
   nodes: Array<{
@@ -86,6 +108,8 @@ export interface CampaignSaveData {
     owner: Faction | null;
     revealed: boolean;
     fortified: boolean;
+    building: NodeBuildingId | null;
+    sabotagedTurns: number;
     grainIncome: number;
     isFoodSource: boolean;
     tag: string;
@@ -93,6 +117,7 @@ export interface CampaignSaveData {
   legions: CampaignLegion[];
   selectedNodeId: number | null;
   selectedLegionId: string | null;
+  stratagemUsedThisTurn: boolean;
   wuchaoBurned: boolean;
   guanduFortified: boolean;
   yuanYanliangDebuffTurns: number;
@@ -140,6 +165,7 @@ export class CampaignState {
   selectedNodeId: number | null = 2;
   selectedLegionId: string | null = 'cao_main';
   forcedMarchArmed = false;
+  stratagemUsedThisTurn = false;
 
   wuchaoBurned = false;
   guanduFortified = false;
@@ -179,6 +205,8 @@ export class CampaignState {
       isWuchao: Boolean(cfg.isWuchao),
       revealed: !cfg.initiallyHidden,
       fortified: false,
+      building: null,
+      sabotagedTurns: 0,
     }));
     this.legions = INITIAL_LEGIONS.map((cfg) => ({
       id: cfg.id,
@@ -187,6 +215,7 @@ export class CampaignState {
       nodeId: cfg.nodeId,
       movesLeft: 1,
       forcedMarchUsed: false,
+      sealedTurns: 0,
       inSupply: true,
       units: cfg.units.map((u) => ({ unitType: u.unitType, count: u.count, maxCount: u.count })),
       generals: [...cfg.generals],
@@ -195,6 +224,7 @@ export class CampaignState {
     this.selectedNodeId = 2;
     this.selectedLegionId = 'cao_main';
     this.forcedMarchArmed = false;
+    this.stratagemUsedThisTurn = false;
     this.wuchaoBurned = false;
     this.guanduFortified = false;
     this.yuanYanliangDebuffTurns = 0;
@@ -292,6 +322,11 @@ export class CampaignState {
       if (n.owner === faction) {
         gold += n.goldIncome;
         grain += n.grainIncome;
+        if (n.building) {
+          const b = BUILDING_CONFIGS[n.building];
+          gold += b.goldBonus;
+          grain += b.grainBonus;
+        }
       }
     }
     for (let i = 0; i < this.legions.length; i++) {
@@ -550,17 +585,94 @@ export class CampaignState {
       this.lastLog = '仅粮道畅通的己方据点可征兵！';
       return false;
     }
-    const econ = UNIT_ECONOMY[unitType];
-    if (this.resources[0].gold < econ.recruitGold || this.resources[0].grain < econ.recruitGrain) {
+    const cost = getRecruitCost(node, unitType);
+    if (this.resources[0].gold < cost.gold || this.resources[0].grain < cost.grain) {
       this.lastLog = '钱币或粮草不足，无法征兵。';
       return false;
     }
 
-    this.resources[0].gold -= econ.recruitGold;
-    this.resources[0].grain -= econ.recruitGrain;
+    this.resources[0].gold -= cost.gold;
+    this.resources[0].grain -= cost.grain;
     const cfg = getUnitConfig(unitType);
     leg.units.push({ unitType, count: cfg.count, maxCount: cfg.count });
     this.lastLog = `${leg.name}新募一队「${cfg.name}」。`;
+    return true;
+  }
+
+  buildStructure(nodeId: number, buildingId: NodeBuildingId): boolean {
+    if (this.activeEvent || this.ending) return false;
+    const node = this.getNode(nodeId);
+    if (!node || node.owner !== 0 || node.building !== null) return false;
+    if (!this.suppliedNodes[0].has(nodeId)) {
+      this.lastLog = '仅粮道畅通的己方据点可兴建！';
+      return false;
+    }
+    const cfg = BUILDING_CONFIGS[buildingId];
+    if (this.resources[0].gold < cfg.costGold) {
+      this.lastLog = `钱币不足 ${cfg.costGold}，无法建造「${cfg.name}」。`;
+      return false;
+    }
+    this.resources[0].gold -= cfg.costGold;
+    node.building = buildingId;
+    this.lastLog = `${node.name}建成「${cfg.name}」（${cfg.desc}）！`;
+    this.refreshSupply();
+    return true;
+  }
+
+  useStratagem(stratagemId: StratagemId, targetNodeId: number): boolean {
+    if (this.activeEvent || this.ending) return false;
+    if (this.stratagemUsedThisTurn) {
+      this.lastLog = '本回合已施展过锦囊计策。';
+      return false;
+    }
+    const node = this.getNode(targetNodeId);
+    if (!node) return false;
+    const cfg = STRATAGEM_CONFIGS[stratagemId];
+    if (this.resources[0].gold < cfg.costGold || this.resources[0].grain < cfg.costGrain) {
+      this.lastLog = `钱粮不足，无法施展「${cfg.name}」。`;
+      return false;
+    }
+
+    if (stratagemId === 'fire_raid') {
+      const enemy = this.getLegionAtNode(targetNodeId, 1);
+      if (!node.revealed || (node.owner !== 1 && !enemy)) return false;
+      this.resources[0].gold -= cfg.costGold;
+      this.resources[0].grain -= cfg.costGrain;
+      this.resources[1].grain = Math.max(0, this.resources[1].grain - 120);
+      node.sabotagedTurns = 2;
+      if (enemy) {
+        for (let i = 0; i < enemy.units.length; i++) {
+          enemy.units[i].count = Math.max(1, Math.floor(enemy.units[i].count * 0.85));
+        }
+      }
+      this.fireBurstRequested = true;
+      this.stratagemUsedThisTurn = true;
+      this.lastLog = `火计袭粮成功！烧损${node.name}敌粮120${enemy ? '，守军减员15%' : ''}，2回合内敌军士气-15！`;
+      return true;
+    }
+
+    if (stratagemId === 'ambush_seal') {
+      const enemy = this.getLegionAtNode(targetNodeId, 1);
+      if (!node.revealed || !enemy) return false;
+      this.resources[0].gold -= cfg.costGold;
+      this.resources[0].grain -= cfg.costGrain;
+      enemy.sealedTurns = 1;
+      this.stratagemUsedThisTurn = true;
+      this.lastLog = `伏兵断道成功！「${enemy.name}」受困${node.name}，下回合无法移动出击！`;
+      return true;
+    }
+
+    const friendly = this.getLegionAtNode(targetNodeId, 0);
+    if (!friendly) return false;
+    this.resources[0].gold -= cfg.costGold;
+    this.resources[0].grain -= cfg.costGrain;
+    friendly.movesLeft = Math.max(1, friendly.movesLeft + 1);
+    for (let i = 0; i < friendly.units.length; i++) {
+      const u = friendly.units[i];
+      u.count = Math.min(u.maxCount, Math.ceil(u.count + u.maxCount * 0.1));
+    }
+    this.stratagemUsedThisTurn = true;
+    this.lastLog = `鼓噪犒军成功！「${friendly.name}」重振旗鼓，恢复行动力并补员10%！`;
     return true;
   }
 
@@ -575,10 +687,14 @@ export class CampaignState {
     if (node.id === 2 && this.guanduFortified && !playerIsAttacker) {
       playerMoraleMod += 10;
     }
+    if (!playerIsAttacker && node.building === 'watchtower') {
+      playerMoraleMod += BUILDING_CONFIGS.watchtower.defenseMoraleBonus;
+    }
 
     let enemyMoraleMod = enemyLeg.inSupply ? 0 : -20;
     if (this.wuchaoBurned) enemyMoraleMod = Math.min(enemyMoraleMod, -30);
     if (this.yuanYanliangDebuffTurns > 0) enemyMoraleMod -= 15;
+    if (node.sabotagedTurns > 0) enemyMoraleMod -= 15;
 
     return {
       nodeId: node.id,
@@ -794,6 +910,13 @@ export class CampaignState {
     }
 
     if (this.yuanYanliangDebuffTurns > 0) this.yuanYanliangDebuffTurns--;
+    for (let i = 0; i < this.nodes.length; i++) {
+      if (this.nodes[i].sabotagedTurns > 0) this.nodes[i].sabotagedTurns--;
+    }
+    for (let i = 0; i < this.legions.length; i++) {
+      if (this.legions[i].sealedTurns > 0) this.legions[i].sealedTurns--;
+    }
+    this.stratagemUsedThisTurn = false;
     this.forcedMarchArmed = false;
     this.turn++;
 
@@ -833,7 +956,7 @@ export class CampaignState {
         : null;
 
     return {
-      version: 1,
+      version: 2,
       turn: this.turn,
       resources: {
         0: { gold: this.resources[0].gold, grain: this.resources[0].grain },
@@ -844,6 +967,8 @@ export class CampaignState {
         owner: n.owner,
         revealed: n.revealed,
         fortified: n.fortified,
+        building: n.building,
+        sabotagedTurns: n.sabotagedTurns,
         grainIncome: n.grainIncome,
         isFoodSource: n.isFoodSource,
         tag: n.tag,
@@ -855,6 +980,7 @@ export class CampaignState {
         nodeId: l.nodeId,
         movesLeft: l.movesLeft,
         forcedMarchUsed: l.forcedMarchUsed,
+        sealedTurns: l.sealedTurns,
         inSupply: l.inSupply,
         units: l.units.map((u) => ({
           unitType: u.unitType,
@@ -865,6 +991,7 @@ export class CampaignState {
       })),
       selectedNodeId: this.selectedNodeId,
       selectedLegionId: this.selectedLegionId,
+      stratagemUsedThisTurn: this.stratagemUsedThisTurn,
       wuchaoBurned: this.wuchaoBurned,
       guanduFortified: this.guanduFortified,
       yuanYanliangDebuffTurns: this.yuanYanliangDebuffTurns,
@@ -887,7 +1014,7 @@ export class CampaignState {
     const nodes = d.nodes;
     const legions = d.legions;
     if (
-      d.version !== 1 ||
+      d.version !== 2 ||
       typeof d.turn !== 'number' ||
       !Number.isFinite(d.turn) ||
       d.turn < 1 ||
@@ -926,9 +1053,23 @@ export class CampaignState {
       if (!sn || typeof sn !== 'object' || typeof sn.id !== 'number') continue;
       const target = nodeById.get(sn.id);
       if (!target) continue;
-      if (sn.owner === 0 || sn.owner === 1 || sn.owner === null) target.owner = sn.owner;
+      if (typeof sn.owner === 'number' || sn.owner === null) {
+        if (sn.owner === 0 || sn.owner === 1 || sn.owner === null) target.owner = sn.owner;
+      }
       if (typeof sn.revealed === 'boolean') target.revealed = sn.revealed;
       if (typeof sn.fortified === 'boolean') target.fortified = sn.fortified;
+      if (
+        sn.building === 'granary' ||
+        sn.building === 'market' ||
+        sn.building === 'watchtower' ||
+        sn.building === 'stable' ||
+        sn.building === null
+      ) {
+        target.building = sn.building;
+      }
+      if (typeof sn.sabotagedTurns === 'number' && Number.isFinite(sn.sabotagedTurns)) {
+        target.sabotagedTurns = Math.max(0, Math.floor(sn.sabotagedTurns));
+      }
       if (typeof sn.grainIncome === 'number' && Number.isFinite(sn.grainIncome)) {
         target.grainIncome = Math.max(0, Math.floor(sn.grainIncome));
       }
@@ -980,6 +1121,10 @@ export class CampaignState {
         nodeId: sl.nodeId,
         movesLeft: typeof sl.movesLeft === 'number' && sl.movesLeft > 0 ? Math.floor(sl.movesLeft) : 0,
         forcedMarchUsed: Boolean(sl.forcedMarchUsed),
+        sealedTurns:
+          typeof sl.sealedTurns === 'number' && Number.isFinite(sl.sealedTurns)
+            ? Math.max(0, Math.floor(sl.sealedTurns))
+            : 0,
         inSupply: Boolean(sl.inSupply),
         units,
         generals,
@@ -992,6 +1137,7 @@ export class CampaignState {
     }
     this.legions = restoredLegions;
 
+    this.stratagemUsedThisTurn = Boolean(d.stratagemUsedThisTurn);
     this.wuchaoBurned = Boolean(d.wuchaoBurned);
     this.guanduFortified = Boolean(d.guanduFortified);
     this.yuanYanliangDebuffTurns =

@@ -1,6 +1,12 @@
 import { useState } from 'react';
+import { getRecruitCost } from '../core/campaign/CampaignState';
 import { GENERAL_CONFIGS, type GeneralId } from '../core/data/generals';
-import { UNIT_ECONOMY } from '../core/data/guanduMap';
+import {
+  BUILDING_CONFIGS,
+  BUILDING_ORDER,
+  STRATAGEM_CONFIGS,
+  STRATAGEM_ORDER,
+} from '../core/data/guanduMap';
 import { getUnitConfig } from '../core/data/units';
 import { useGameStore } from '../store/useGameStore';
 
@@ -195,8 +201,127 @@ export function CampaignHUD() {
                   编制：{enemy.units.length} 队
                   {enemy.generals.length > 0 &&
                     ` · 武将：${enemy.generals.map((g) => GENERAL_CONFIGS[g as GeneralId]?.name ?? g).join('、')}`}
+                  {enemy.sealedTurns > 0 && (
+                    <span className="ml-1 rounded bg-[#7b431c] px-1 text-[9px] font-bold text-[#fff8ee]">
+                      断道 {enemy.sealedTurns}回
+                    </span>
+                  )}
                 </div>
               </div>
+            )}
+
+            {/* Sabotage badge */}
+            {node.sabotagedTurns > 0 && (
+              <div className="rounded border border-[#d94826]/40 bg-[#d94826]/12 px-2 py-1 text-[10px] font-semibold text-[#a62c2b]">
+                火袭生效中（剩余 {node.sabotagedTurns} 回合 · 敌军士气 -15）
+              </div>
+            )}
+
+            {/* Node Building Construction (4 choose 1 on owned nodes) */}
+            {node.owner === 0 && node.revealed && !isActionBlocked && (
+              <div className="rounded border border-[#8a6815]/35 bg-[#fff8e6]/80 p-2">
+                <div className="mb-1 flex items-center justify-between text-[10px] font-bold text-[#7c5812]">
+                  <span>据点营建</span>
+                  {node.building && (
+                    <span className="rounded bg-[#8a6815] px-1.5 py-0.5 text-[9px] text-[#fff8ee]">
+                      已建：{BUILDING_CONFIGS[node.building].name}
+                    </span>
+                  )}
+                </div>
+                {node.building ? (
+                  <div className="text-[10px] text-[#5c5347]">
+                    效果：{BUILDING_CONFIGS[node.building].desc}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-1">
+                    {BUILDING_ORDER.map((bId) => {
+                      const bCfg = BUILDING_CONFIGS[bId];
+                      const canBuild = campaign.gold >= bCfg.costGold;
+                      return (
+                        <button
+                          key={bId}
+                          type="button"
+                          disabled={!canBuild}
+                          title={bCfg.desc}
+                          onClick={() => campaignActions.buildStructure(node.id, bId)}
+                          className={`rounded border px-1.5 py-1 text-left text-[10px] transition ${
+                            canBuild
+                              ? 'cursor-pointer border-[#8a6815]/40 bg-[#faf4e8] hover:border-[#8a6815] hover:bg-[#efe0c4]'
+                              : 'cursor-not-allowed border-[#231f20]/10 bg-[#dfd1b5]/40 text-[#231f20]/35'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between font-bold">
+                            <span>{bCfg.name}</span>
+                            <span className="tabular-nums text-[9px] text-[#8a6815]">{bCfg.costGold}</span>
+                          </div>
+                          <div className="text-[9px] opacity-80">{bCfg.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Paper Stratagem Cards (1 per turn) */}
+            {!isActionBlocked && (
+              (() => {
+                const friendlyAtNode = campaign.playerLegions.find((pl) => pl.nodeId === node.id);
+                const applicable = STRATAGEM_ORDER.filter((sid) => {
+                  const cfg = STRATAGEM_CONFIGS[sid];
+                  if (cfg.targetScope === 'enemy_node') return node.revealed && (node.owner === 1 || Boolean(enemy));
+                  if (cfg.targetScope === 'enemy_legion') return node.revealed && Boolean(enemy);
+                  return Boolean(friendlyAtNode);
+                });
+                if (applicable.length === 0) return null;
+                return (
+                  <div className="rounded border border-[#231f20]/25 bg-[#efe3ca]/75 p-2">
+                    <div className="mb-1 flex items-center justify-between text-[10px] font-bold text-[#231f20]/85">
+                      <span>纸艺锦囊</span>
+                      <span
+                        className={`rounded px-1 py-0 text-[9px] ${
+                          campaign.stratagemUsedThisTurn
+                            ? 'bg-[#7b7265]/25 text-[#5c5347]'
+                            : 'bg-[#a62c2b]/15 text-[#a62c2b]'
+                        }`}
+                      >
+                        {campaign.stratagemUsedThisTurn ? '本回合已用' : '每回限1次'}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      {applicable.map((sid) => {
+                        const cfg = STRATAGEM_CONFIGS[sid];
+                        const canCast =
+                          !campaign.stratagemUsedThisTurn &&
+                          campaign.gold >= cfg.costGold &&
+                          campaign.grain >= cfg.costGrain;
+                        return (
+                          <button
+                            key={sid}
+                            type="button"
+                            disabled={!canCast}
+                            title={cfg.desc}
+                            onClick={() => campaignActions.useStratagem(sid, node.id)}
+                            className={`rounded border px-2 py-1 text-left text-[10px] transition ${
+                              canCast
+                                ? 'cursor-pointer border-[#a62c2b]/50 bg-[#faf4e8] hover:border-[#a62c2b] hover:bg-[#a62c2b] hover:text-[#f8f2e4]'
+                                : 'cursor-not-allowed border-[#231f20]/10 bg-[#dfd1b5]/40 text-[#231f20]/35'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between font-bold">
+                              <span>{cfg.name}</span>
+                              <span className="tabular-nums text-[9px] opacity-85">
+                                {cfg.costGold}钱{cfg.costGrain > 0 ? `/${cfg.costGrain}粮` : ''}
+                              </span>
+                            </div>
+                            <div className="text-[9px] opacity-80">{cfg.desc}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()
             )}
 
             {/* Direct attack / march buttons when inspecting another node */}
@@ -359,10 +484,10 @@ export function CampaignHUD() {
                 <div className="grid grid-cols-2 gap-1.5">
                   {([0, 1, 2, 3] as const).map((ut) => {
                     const uCfg = getUnitConfig(ut);
-                    const econ = UNIT_ECONOMY[ut];
+                    const cost = getRecruitCost(node, ut);
                     const canAfford =
-                      campaign.gold >= econ.recruitGold &&
-                      campaign.grain >= econ.recruitGrain &&
+                      campaign.gold >= cost.gold &&
+                      campaign.grain >= cost.grain &&
                       leg.units.length < 12;
                     return (
                       <button
@@ -378,7 +503,7 @@ export function CampaignHUD() {
                       >
                         <div className="font-semibold">{uCfg.name}</div>
                         <div className="tabular-nums opacity-75">
-                          {econ.recruitGold}钱/{econ.recruitGrain}粮
+                          {cost.gold}钱/{cost.grain}粮
                         </div>
                       </button>
                     );

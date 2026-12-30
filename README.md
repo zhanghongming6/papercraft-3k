@@ -1,6 +1,6 @@
 # 《纸艺三国：官渡》（Papercraft Total War: Guandu）
 
-手工纸艺立体书风格的 3D **千人同屏即时战术（RTS）** + **官渡之战 12 节点回合制战略大地图** 网页游戏。  
+手工纸艺立体书风格的 3D **千人同屏即时战术（RTS）** + **官渡之战 20 节点三线回合制战略大地图** 网页游戏。  
 基于 **原生 Three.js** 与开源 **[`xikhar/papercraft`](https://github.com/xikhar/papercraft)（MIT）** 纸艺引擎构建，逻辑层与渲染层彻底解耦。
 
 ---
@@ -20,6 +20,7 @@
 | **`xikhar/papercraft` 纸艺重构** | ✅ | 接入开源 `paperkit-3d.js` / `paperkit-2d.js` / `paper-motion.js`：纯哑光 `LAMBERT_PAPER` 着色器（`wrap = 0.3`、暖琥珀阴影渗漏 `#a0602c`）、`paperLights` + PCSS 接触硬化暖软阴影、默认开启 `PaperPost` 微距移轴景深与 ACES 暖调校色；大地图采用手绘宣纸舆图、`boxFold` 折盒古建、`platform` 镂空跨河桥、`layeredCard` 层叠山水与纸云、`crossCard` 十字插接松林与骑将棋子及 `hinge` 弹性过冲弹出；黄河水墨流波与动态行军/进攻箭头 Shader |
 | **`game-battle-fx` 战斗特效池** | ✅ | 零 GC 双 `InstancedMesh` 特效池（仅 +2 Draw Call）：按移动距离扬起行军/骑兵烟尘、阵亡弹出方向性阵营纸屑、盾挡/单挑爆闪火星、郭嘉火计余烬、武将技能/战鼓扩散金环、轻微镜头震动（暂停冻结，切场/重开清理） |
 | **Phase 5：体验精修、布阵重构与工程收尾** | ✅ | 真实主场景 Draw Call 统计（`DC 12–14`）、战役 `localStorage` 自动存档续玩与双点击重开、战场微操快捷键（`1–5` 按兵种快选/双击同兵种/`H` 坚守）、手动布阵重构（面敌防反拖/Alt 自由转向/Esc 取消/R 旋转/4 套一键布阵预设/半透明布阵区边框）、4 套据点战场氛围（原野/乌巢夜袭/黄河渡口/要塞高台）、程序化古琴/风声/战鼓氛围音、`three` 独立分包与 MIT `LICENSE` |
+| **Phase 6：降发热性能调优 + 20 节点三线地图与锦囊营建** | ✅ | 半分辨率 `rtDof` + 跳过景深快路径、PCSS 采样减半、大地图静态阴影冻结、`BattleRenderer.markDirty()`、高刷屏智能限帧 + 后台暂停、`节能/均衡/高画质` 三档开关；官渡大地图扩充至 **20 节点三线格局**（新增西路偏师/东翼偏师、太行双隘与冀鲁粮镇）、4 选 1 据点营建（粮仓/市集/箭楼/马场）与 3 张纸艺锦囊计策（火计袭粮/伏兵断道/鼓噪犒军），袁军 AI 支持双线联动，存档升至 `version: 2` |
 | **实机浏览器 QA 精修** | ✅ | 实测 `http://localhost:5174/` 与 `http://localhost:5175/` 无 JS/WebGL/Shader 报错；修复窄屏（`862px`）顶部按钮换行裁切、`TutorialOverlay` 重叠、阵营屋顶明度及铭牌遮挡问题、战鼓光环过大问题 |
 
 ### 🚧 后续可选 Roadmap（欢迎协作）

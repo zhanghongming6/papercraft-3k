@@ -63,6 +63,7 @@ function buildCampaignSnapshot(
     reachableTargets: campaign.getTargetSummariesForSelected(),
     attackersForSelectedNode: selectedNode ? campaign.getAttackableLegionsForNode(selectedNode.id) : [],
     forcedMarchArmed: campaign.forcedMarchArmed,
+    stratagemUsedThisTurn: campaign.stratagemUsedThisTurn,
     wuchaoBurned: campaign.wuchaoBurned,
     guanduFortified: campaign.guanduFortified,
     yuanYanliangDebuffTurns: campaign.yuanYanliangDebuffTurns,
@@ -550,6 +551,23 @@ export default function App() {
       recruitUnit: (unitType) => {
         if (campaign.selectedLegionId && campaign.recruitUnit(campaign.selectedLegionId, unitType)) {
           audioManager.playWarDrum();
+          persistCampaign();
+        }
+        pushCampaignSnapshot();
+      },
+      buildStructure: (nodeId, buildingId) => {
+        audioManager.unlock();
+        if (campaign.buildStructure(nodeId, buildingId)) {
+          audioManager.playPaperFold();
+          persistCampaign();
+        }
+        pushCampaignSnapshot();
+      },
+      useStratagem: (stratagemId, targetNodeId) => {
+        audioManager.unlock();
+        if (campaign.useStratagem(stratagemId, targetNodeId)) {
+          audioManager.playWarDrum();
+          triggerFireBurstIfNeeded();
           persistCampaign();
         }
         pushCampaignSnapshot();

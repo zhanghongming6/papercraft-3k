@@ -23,8 +23,8 @@ export const BATTLE_THEME_LABELS: Record<BattleThemeId, string> = {
 
 export function getBattleThemeForNode(nodeId?: number): BattleThemeId {
   if (nodeId === 8) return 'wuchao_night';
-  if (nodeId === 4 || nodeId === 5 || nodeId === 6) return 'river_ford';
-  if (nodeId === 1 || nodeId === 2 || nodeId === 10) return 'fortress';
+  if (nodeId === 4 || nodeId === 5 || nodeId === 6 || nodeId === 13 || nodeId === 17) return 'river_ford';
+  if (nodeId === 1 || nodeId === 2 || nodeId === 10 || nodeId === 14 || nodeId === 15) return 'fortress';
   return 'plains';
 }
 
